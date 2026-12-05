@@ -1,0 +1,3 @@
+# Protocol test vectors must retain their exact UTF-8 bytes across checkouts.
+*.json -text
+*.txt -text

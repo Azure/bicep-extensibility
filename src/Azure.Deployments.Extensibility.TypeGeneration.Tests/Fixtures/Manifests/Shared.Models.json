@@ -1,0 +1,67 @@
+{
+  "header": {
+    "protocolVersion": 1,
+    "producerVersion": "1.0.0",
+    "project": {
+      "projectPath": "/repo/Shared.Models/Shared.Models.csproj",
+      "assemblyName": "Shared.Models",
+      "assemblyIdentity": "Shared.Models, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+      "targetFramework": "netstandard2.0",
+      "configuration": "Release",
+      "platform": "AnyCPU",
+      "runtimeIdentifier": null,
+      "buildVariantKey": "sha256:78a35e508e0779bb6f044e390614dd4124dad1f1cfc5187aca23e34da1900a3c"
+    }
+  },
+  "resources": [],
+  "configurationCandidates": [
+    {
+      "declaringTypeName": "Contoso.Shared.BadConfiguration",
+      "sourceLocationId": 1,
+      "schemaTypeId": null,
+      "diagnostics": [
+        {
+          "code": "EXAMPLE_UNSUPPORTED_SCHEMA_TYPE",
+          "severity": "error",
+          "message": "Configuration BadConfiguration contains an unsupported property type at content: System.IO.Stream.",
+          "sourceLocationId": 2,
+          "relatedSourceLocationIds": [
+            1
+          ]
+        }
+      ]
+    }
+  ],
+  "typeNodes": [],
+  "sourceFiles": [
+    {
+      "id": 1,
+      "path": "/repo/Shared.Models/BadConfiguration.cs",
+      "checksum": null
+    }
+  ],
+  "sourceLocations": [
+    {
+      "id": 1,
+      "fileId": 1,
+      "start": 45,
+      "length": 18,
+      "startLine": 4,
+      "startColumn": 2,
+      "endLine": 4,
+      "endColumn": 20,
+      "mappedLocation": null
+    },
+    {
+      "id": 2,
+      "fileId": 1,
+      "start": 125,
+      "length": 7,
+      "startLine": 7,
+      "startColumn": 29,
+      "endLine": 7,
+      "endColumn": 36,
+      "mappedLocation": null
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;netstandard2.0</TargetFrameworks>
+    <RootNamespace>Azure.Deployments.Extensibility.TypeGeneration</RootNamespace>
+    <EnableNuget>true</EnableNuget>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Build-time authoring and type generation for Bicep extensions.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.Bicep.Types" Version="0.6.144" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <Compile Remove="Backend\**\*.cs;IO\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Azure.Deployments.Extensibility.TypeGeneration.Tests" />
+    <InternalsVisibleTo Include="Azure.Deployments.Extensibility.TypeGeneration.Tool" />
+    <InternalsVisibleTo Include="Bicep.TypeGeneration.Generator" />
+    <InternalsVisibleTo Include="Bicep.TypeGeneration.MSBuild" />
+  </ItemGroup>
+
+</Project>

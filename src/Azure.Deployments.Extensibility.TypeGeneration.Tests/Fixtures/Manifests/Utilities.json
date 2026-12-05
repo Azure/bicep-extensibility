@@ -1,0 +1,21 @@
+{
+  "header": {
+    "protocolVersion": 1,
+    "producerVersion": "1.0.0",
+    "project": {
+      "projectPath": "/repo/Utilities/Utilities.csproj",
+      "assemblyName": "Utilities",
+      "assemblyIdentity": "Utilities, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+      "targetFramework": "netstandard2.0",
+      "configuration": "Release",
+      "platform": "AnyCPU",
+      "runtimeIdentifier": null,
+      "buildVariantKey": "sha256:78a35e508e0779bb6f044e390614dd4124dad1f1cfc5187aca23e34da1900a3c"
+    }
+  },
+  "resources": [],
+  "configurationCandidates": [],
+  "typeNodes": [],
+  "sourceFiles": [],
+  "sourceLocations": []
+}
