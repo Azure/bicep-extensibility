@@ -376,7 +376,7 @@ public class GraphRegressionTests
     }
 
     [Fact]
-    public void SharedInvalidObject_ReportsItsActualDeclarationOnlyOnce()
+    public void SharedInvalidObject_ReportsDistinctSemanticUsesAtItsActualDeclaration()
     {
         var result = Analyze("""
             public class Child { public float Bad => 0; }
@@ -388,7 +388,12 @@ public class GraphRegressionTests
             }
             """);
         Assert.Null(result.Model);
-        Assert.Equal(TypeGenDiagnosticCodes.UnsupportedType, Assert.Single(result.Diagnostics).Code);
+        Assert.Equal(3, result.Diagnostics.Length);
+        Assert.All(result.Diagnostics, diagnostic => Assert.Equal(TypeGenDiagnosticCodes.UnsupportedType, diagnostic.Code));
+        Assert.Single(result.Diagnostics.Select(diagnostic => diagnostic.SourceLocation).Distinct());
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Message.Contains("R.first.bad", StringComparison.Ordinal));
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Message.Contains("R.second.bad", StringComparison.Ordinal));
+        Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Message.Contains("R.optional.bad", StringComparison.Ordinal));
     }
 
     private static TypeGenerationResult BuildContoso((string Path, string Source)[] sources)

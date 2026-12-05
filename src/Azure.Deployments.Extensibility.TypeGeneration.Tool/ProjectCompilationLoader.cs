@@ -53,7 +53,7 @@ internal static class ProjectCompilationLoader
             }
 
             var result = new TypeGenerationFrontend().Build(compilation, evaluated.Metadata, cancellationToken);
-            result = new(result.Model, loadDiagnostics.AddRange(result.Diagnostics));
+            result = new(result.Model, loadDiagnostics.AddRange(result.Diagnostics)) { SourceProvenance = result.SourceProvenance };
             return await FormatAnalysisAsync(result, compilation, cancellationToken);
         }
         catch (InvalidProjectFileException exception)
@@ -79,7 +79,7 @@ internal static class ProjectCompilationLoader
         Compilation compilation,
         CancellationToken cancellationToken)
     {
-        var formatter = await ProjectDiagnosticFormatter.CreateAsync(compilation, cancellationToken);
+        var formatter = await ProjectDiagnosticFormatter.CreateAsync(compilation, cancellationToken, result.SourceProvenance);
         return new(result, formatter.Format(result.Diagnostics, cancellationToken), formatter);
     }
 }

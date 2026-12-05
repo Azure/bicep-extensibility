@@ -12,8 +12,8 @@ internal static class PropertySignatureComparer
             HaveSameRuntimeType(first.Type, second.Type) &&
             (first.RefKind == RefKind.None) == (second.RefKind == RefKind.None) &&
             first.Parameters.Length == second.Parameters.Length &&
-            first.Parameters.Zip(second.Parameters).All(pair =>
-                HaveSameRuntimeType(pair.First.Type, pair.Second.Type));
+            first.Parameters.Zip(second.Parameters, (left, right) =>
+                HaveSameRuntimeType(left.Type, right.Type)).All(equal => equal);
 
     // Reflection erases dynamic to object, including inside arrays and generic arguments.
     private static bool HaveSameRuntimeType(ITypeSymbol first, ITypeSymbol second)
@@ -38,8 +38,8 @@ internal static class PropertySignatureComparer
         if (first is INamedTypeSymbol firstNamed && second is INamedTypeSymbol secondNamed &&
             SymbolEqualityComparer.Default.Equals(firstNamed.OriginalDefinition, secondNamed.OriginalDefinition))
         {
-            return firstNamed.TypeArguments.Zip(secondNamed.TypeArguments)
-                .All(pair => HaveSameRuntimeType(pair.First, pair.Second)) &&
+            return firstNamed.TypeArguments.Zip(secondNamed.TypeArguments, HaveSameRuntimeType)
+                .All(equal => equal) &&
                 (firstNamed.ContainingType is null || (secondNamed.ContainingType is { } secondContaining &&
                     HaveSameRuntimeType(firstNamed.ContainingType, secondContaining)));
         }

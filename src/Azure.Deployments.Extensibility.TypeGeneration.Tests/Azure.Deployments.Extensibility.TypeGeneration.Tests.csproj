@@ -17,6 +17,9 @@
   <ItemGroup>
     <ProjectReference Include="..\Azure.Deployments.Extensibility.TypeGeneration.Sdk\Azure.Deployments.Extensibility.TypeGeneration.Sdk.csproj" />
     <ProjectReference Include="..\Azure.Deployments.Extensibility.TypeGeneration.Tool\Azure.Deployments.Extensibility.TypeGeneration.Tool.csproj" />
+    <ProjectReference Include="..\Azure.Deployments.Extensibility.TypeGeneration.Generator\Azure.Deployments.Extensibility.TypeGeneration.Generator.csproj" />
+    <ProjectReference Include="..\Azure.Deployments.Extensibility.TypeGeneration.Build\Azure.Deployments.Extensibility.TypeGeneration.Build.csproj" />
+    <ProjectReference Include="Fixtures\BuildPackage\BuildLogInspector\BuildLogInspector.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="Fixtures\SourceGenerator\Generator\Generator.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
@@ -24,6 +27,7 @@
     <Compile Remove="Fixtures\**\*.cs" />
     <None Update="Fixtures\Snapshots\*.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\Snapshots\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures\Manifests\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

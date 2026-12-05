@@ -89,6 +89,7 @@ public class FrontendApiTests
             TypeGenDiagnosticCodes.InvalidExtensionVersion,
             TypeGenDiagnosticCodes.CSharpCompilation,
             TypeGenDiagnosticCodes.InvalidAuthoringSdk,
+            TypeGenDiagnosticCodes.InvalidAuthoringAttribute,
             TypeGenDiagnosticCodes.InvalidResourceName,
             TypeGenDiagnosticCodes.InvalidApiVersions,
             TypeGenDiagnosticCodes.ConflictingApiVersions,
@@ -107,7 +108,7 @@ public class FrontendApiTests
             TypeGenDiagnosticCodes.InvalidSemanticModel,
         };
 
-        Assert.Equal(["TG1001", "TG1002", "TG1101", "TG1102", "TG1201", "TG1202", "TG1203", "TG1204", "TG1205", "TG1301", "TG1401", "TG1402", "TG1403",
+        Assert.Equal(["TG1001", "TG1002", "TG1101", "TG1102", "TG1103", "TG1201", "TG1202", "TG1203", "TG1204", "TG1205", "TG1301", "TG1401", "TG1402", "TG1403",
             "TG1501", "TG1502", "TG1503", "TG1504", "TG1505", "TG1506", "TG1601"], codes);
         Assert.Equal(codes.Length, codes.Distinct(StringComparer.Ordinal).Count());
     }

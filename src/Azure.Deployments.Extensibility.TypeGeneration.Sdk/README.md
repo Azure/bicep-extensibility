@@ -79,9 +79,14 @@ discovering effectively public types in the target compilation, including nested
 classes. Referenced assemblies are not scanned for registrations. Attributes are read from
 Roslyn symbols, without emitting or loading the user's assembly.
 
-Resource markers retain their inherited behavior; a direct marker overrides an inherited one.
-Configuration markers are not inherited. At most one visible configuration class is allowed.
-Resource names are ordinal and unique even for disjoint version lists. Version labels keep
+Resource markers must be declared on each registered class. An unmarked subclass is not a
+resource; its inherited properties are still mapped when it is explicitly registered.
+Configuration markers are not inherited. At most one visible configuration class is selected
+by the standalone `Build` entry point.
+Resource names and version labels use ordinal comparison. Separate resources may share a name
+when their non-empty version lists are disjoint; their bodies remain separate. Overlapping
+versions, repeated unversioned resources, or mixing versioned and unversioned definitions fail.
+Version labels keep
 their original order and spelling, without date parsing or trimming. Null arrays, null/blank
 labels, duplicate labels, and conflicting legacy/array version inputs are errors.
 
@@ -139,11 +144,12 @@ projection, lowering, serialization, validation and archiving.
 | TG1001 | Missing extension name |
 | TG1002 | Missing extension version |
 | TG1101 | C# compiler error or warning; the message retains the original CS identifier |
-| TG1102 | Missing, ambiguous, or incorrectly sourced authoring SDK types |
+| TG1102 | Missing, ambiguous, incorrectly sourced, or incompatible authoring SDK types |
+| TG1103 | Invalid or unresolved arguments/occurrences of a recognized authoring attribute |
 | TG1201 | Null or blank resource name |
 | TG1202 | Null version array, invalid version label, or repeated label |
 | TG1203 | Both legacy and array version inputs supplied |
-| TG1204 | Repeated public resource name |
+| TG1204 | Overlapping versions or unversioned conflicts for a public resource name |
 | TG1205 | Multiple configuration classes |
 | TG1301 | Invalid resource/configuration object root |
 | TG1401 | Multiple effective properties have the same exported name |
@@ -157,9 +163,89 @@ projection, lowering, serialization, validation and archiving.
 | TG1506 | Type expansion exceeds the supported depth |
 | TG1601 | Generated graph violates the current Phase 1 normalized-model contract |
 
-Compiler errors prevent further model analysis. Diagnostics retain original UTF-16 source
+For standalone `Build`, compiler errors prevent further model analysis. Diagnostics retain original UTF-16 source
 spans and syntax-tree file paths, including when a `#line` directive changes display locations.
 Input validation supports cancellation and keeps its symbol and diagnostic state per call.
+
+### Internal project contributions
+
+The internal `ExtractContribution` entry point uses the same discovery, mapping and
+registration rules without requiring extension metadata. It discovers local registrations
+only; reachable types from references remain part of the local graph.
+A plain library without an authoring SDK reference produces an empty contribution.
+An ambiguous or incompatible SDK contract fails instead of producing empty success.
+
+Each configuration candidate retains its own schema or deferred diagnostics. A failed
+candidate has no schema and cannot contaminate resources or later candidates. Valid shared
+and recursive nodes retain reference identity. Resource errors fail the entire contribution.
+The standalone `Build` entry point selects its own configuration candidates and reports their
+errors, while retaining its existing complete-compilation diagnostic policy.
+
+Contribution extraction does not replay unrelated C# compiler diagnostics. Unresolved
+schema types and invalid bound authoring arguments still fail extraction. Cancellation
+propagates rather than returning an empty contribution.
+
+These semantic APIs remain internal. The public `ITypeGenerationFrontend` interface is
+unchanged. The SDK now targets both `net10.0` and `netstandard2.0`, with the same assembly
+identity. The portable target contains attributes, ETSM, diagnostics, frontend and codec.
+Backend packaging and filesystem helpers remain available only in the net10.0 target.
+The [Build Package](../Azure.Deployments.Extensibility.TypeGeneration.Build/README.md)
+hosts the portable generator and net10.0 artifact tasks separately.
+
+The contribution now carries a Roslyn-independent source-provenance sidecar. It associates
+source-location objects by reference identity with captured physical ranges, optional visible
+`#line` ranges and source-text checksums. Different syntax trees are not merged merely because
+their paths or text match. All offsets remain UTF-16; coordinates are one-based with an
+exclusive end. Capture never rereads source files.
+
+Immediate diagnostics also have an internal `LocalDiagnostics` wrapper with actual locations
+from the current compilation and any related locations. The Roslyn adapter preserves these
+locations; suppression does not turn a failed extraction into a successful contribution.
+Deferred configuration diagnostics retain their code, severity, message and related provenance
+without retaining Roslyn trees or symbols.
+
+Metadata-only members and object declarations have no invented declaration location.
+Their diagnostics use the nearest local property or base-type reference and describe the
+external member, its assembly and the current resource path. Paths use `[]` for collection
+elements and `[*]` for dictionary values. Shared type plans store unformatted errors, not a
+message tied to their first resource; each distinct use is reported in its own context.
+
+The standalone result retains provenance internally through backend reporting. Neither this
+sidecar nor build identity is written into the final type package. Manifest encoding and the
+production generator use separate internal components.
+
+### Internal contribution manifest codec
+
+`Manifest.TypeGenerationManifestCodec` implements the closed protocol-1 payload, not a
+runtime JSON file or a post-compilation envelope. It explicitly writes all fields and ten
+ETSM node kinds, using two-space indentation, LF, UTF-8 without BOM, and no trailing newline.
+Its digest is calculated from those exact bytes. The decoder accepts reordered object
+members, but rejects duplicate/unknown/missing fields, invalid Unicode or integers, bad
+references, orphan table entries, inconsistent candidates and unsupported protocol versions.
+
+Node, location and document IDs use reference identity. The codec preserves equal-but-distinct
+nodes as well as shared nodes and cycles. Graph traversal is iterative. Composite nodes have
+an internal allocation/linking boundary; no placeholder kind or public mutable setter was
+added. An incomplete graph cannot be returned after cancellation or validation failure.
+
+General wire validation preserves valid functions, discriminated objects, constraints and
+version history. Timeline validation is performed for each owning resource, including
+historical-only edges and the nodes actually reachable at each projected version.
+`EncodeForProduction` and `DecodeForProduction` additionally enforce the Phase 1 profile,
+the exact expected Build Package version, and net10.0/netstandard2.0 producer identities.
+Reserved wire features do not become new C# authoring features.
+
+The build-variant helper hashes the complete supplied effective property map with uppercase,
+ordinally sorted names and exact values. Raw property maps are not stored in the payload.
+No codec operation evaluates MSBuild, reads source/assembly files, or performs artifact
+binding. The caller must hash the original extracted bytes and validate the real carrier,
+implementation DLL and current Build authorization. The current Build Package supplies
+local production and verification. Recursive collection and root publication remain later work.
+
+Protocol errors use `TG3001` with a JSON Pointer field path. Deferred diagnostic severity
+supports the explicit `error`, `warning`, `info` and `hidden` wire values. The manifest's
+required `resourceFunctions` entries are separate from the existing final-package format;
+the final index.json/types.json omission policy is unchanged.
 
 ### Property selection and metadata
 
@@ -503,10 +589,11 @@ ETSM contract without replacing projection, serialization, validation or packagi
 project analysis still discovers resource/configuration roots only in the selected input project;
 reachable referenced types are usable, but independent referenced roots are not merged.
 
-Build automation should call the same Tool `generate` entry point rather than duplicate its
-analysis or publication logic. It must handle nonzero exits and retained old outputs; file
-existence alone is not success, and byte-identical output deliberately does not get a new
-timestamp. Automatic MSBuild targets and global-tool installation are separate work.
+Explicit CLI automation can continue to call the Tool `generate` entry point. The Build
+Package's compiler-based production path does not invoke that workspace CLI. Both paths
+must handle failures and retained old outputs; file existence alone is not success.
+The net10.0 CLI and tasks share path validation without a task dependency on the CLI binary.
+Root Build Package publication and global-tool installation remain separate work.
 
 The [Contoso demo](../../sample/Azure.Deployments.Extensibility.TypeGeneration.Sample/README.md#run-the-complete-isolated-demo)
 exercises the complete CLI flow in a new workspace without executing a consumer DLL.

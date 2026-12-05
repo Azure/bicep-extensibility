@@ -14,7 +14,8 @@ internal static class RegistrationDiscovery
         Compilation compilation,
         AuthoringSymbols symbols,
         ImmutableArray<TypeGenDiagnostic>.Builder diagnostics,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TypeGenerationSourceCapture? sources = null)
     {
         var resources = ImmutableArray.CreateBuilder<ResourceRegistration>();
         var configurations = ImmutableArray.CreateBuilder<ConfigurationRegistration>();
@@ -26,44 +27,56 @@ internal static class RegistrationDiscovery
                 continue;
             }
 
-            if (FindResourceAttribute(type, symbols.ResourceType) is { } resourceAttribute)
+            var resourceAttributes = type.GetAttributes().Where(attribute =>
+                SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, symbols.ResourceType)).ToArray();
+            foreach (var resourceAttribute in resourceAttributes)
             {
-                var location = GetLocation(type, resourceAttribute, cancellationToken);
-                ReadResource(type, resourceAttribute, location, resources, diagnostics);
+                var location = GetLocation(type, resourceAttribute, cancellationToken, sources);
+                if (resourceAttributes.Length > 1)
+                {
+                    diagnostics.Add(new(TypeGenDiagnosticCodes.InvalidAuthoringAttribute, TypeGenDiagnosticSeverity.Error,
+                        $"Type '{type.ToDisplayString()}' declares more than one ResourceType attribute.", location));
+                }
+                else
+                {
+                    ReadResource(type, resourceAttribute, location, resources, diagnostics);
+                }
             }
 
-            if (type.GetAttributes().FirstOrDefault(attribute =>
-                SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, symbols.Configuration)) is { } configuration)
+            var configurationAttributes = type.GetAttributes().Where(attribute =>
+                SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, symbols.Configuration)).ToArray();
+            if (configurationAttributes.Length > 0)
             {
-                configurations.Add(new(type, GetLocation(type, configuration, cancellationToken)));
+                var errors = ImmutableArray.CreateBuilder<TypeGenDiagnostic>();
+                foreach (var attribute in configurationAttributes)
+                {
+                    if (configurationAttributes.Length > 1 || attribute.AttributeConstructor is null ||
+                        attribute.ConstructorArguments.Length != 0 || !attribute.NamedArguments.IsEmpty)
+                    {
+                        errors.Add(new(TypeGenDiagnosticCodes.InvalidAuthoringAttribute, TypeGenDiagnosticSeverity.Error,
+                            $"Type '{type.ToDisplayString()}' has an invalid BicepConfiguration attribute.",
+                            GetLocation(type, attribute, cancellationToken, sources)));
+                    }
+                }
+                configurations.Add(new(type, GetLocation(type, configurationAttributes[0], cancellationToken, sources), errors.ToImmutable()));
             }
         }
 
         var orderedResources = resources.OrderBy(resource => resource.Name, StringComparer.Ordinal)
             .ThenBy(resource => resource.Schema.ToDisplayString(), StringComparer.Ordinal)
             .ToImmutableArray();
-        foreach (var group in orderedResources.GroupBy(resource => resource.Name, StringComparer.Ordinal)
-            .Where(group => group.Count() > 1))
-        {
-            foreach (var resource in group)
+        TypeGenerationRegistrationValidator.Validate(orderedResources,
+            resource => resource.Name, resource => resource.ApiVersions,
+            (resource, message, related) =>
             {
-                diagnostics.Add(new(TypeGenDiagnosticCodes.DuplicateResourceName, TypeGenDiagnosticSeverity.Error,
-                    $"Resource name '{resource.Name}' is registered more than once. Design Phase 1 permits one schema per resource name.",
-                    resource.SourceLocation));
-            }
-        }
+                var diagnostic = new TypeGenDiagnostic(TypeGenDiagnosticCodes.DuplicateResourceName,
+                    TypeGenDiagnosticSeverity.Error, message, resource.SourceLocation);
+                diagnostics.Add(diagnostic);
+                sources?.SetRelated(diagnostic, related.Select(other => other.SourceLocation));
+            }, cancellationToken);
 
         var orderedConfigurations = configurations.OrderBy(
             configuration => configuration.Schema.ToDisplayString(), StringComparer.Ordinal).ToImmutableArray();
-        if (orderedConfigurations.Length > 1)
-        {
-            foreach (var configuration in orderedConfigurations)
-            {
-                diagnostics.Add(new(TypeGenDiagnosticCodes.MultipleConfigurations, TypeGenDiagnosticSeverity.Error,
-                    "An extension can declare at most one configuration class.", configuration.SourceLocation));
-            }
-        }
-
         return (orderedResources, orderedConfigurations);
     }
 
@@ -74,6 +87,15 @@ internal static class RegistrationDiscovery
         ImmutableArray<ResourceRegistration>.Builder resources,
         ImmutableArray<TypeGenDiagnostic>.Builder diagnostics)
     {
+        if (attribute.AttributeConstructor is null || attribute.ConstructorArguments.Length != 2 ||
+            attribute.ConstructorArguments.Any(argument => argument.Kind == TypedConstantKind.Error) ||
+            attribute.NamedArguments.Any(argument => argument.Key != "ApiVersions"))
+        {
+            diagnostics.Add(new(TypeGenDiagnosticCodes.InvalidAuthoringAttribute, TypeGenDiagnosticSeverity.Error,
+                $"Cannot interpret the ResourceType arguments on '{type.ToDisplayString()}'. Resolve the attribute binding errors.", location));
+            return;
+        }
+
         var name = attribute.ConstructorArguments[0].Value as string;
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -86,10 +108,10 @@ internal static class RegistrationDiscovery
         var namedArray = attribute.NamedArguments.FirstOrDefault(argument => argument.Key == "ApiVersions");
         if (namedArray.Key is not null)
         {
-            if (namedArray.Value.IsNull)
+            if (namedArray.Value.Kind != TypedConstantKind.Array || namedArray.Value.IsNull)
             {
                 diagnostics.Add(new(TypeGenDiagnosticCodes.InvalidApiVersions, TypeGenDiagnosticSeverity.Error,
-                    "ApiVersions cannot be null. Use an empty array for an unversioned resource.", location));
+                    "ApiVersions must be a non-null constant string array. Use an empty array for an unversioned resource.", location));
             }
             else
             {
@@ -116,7 +138,8 @@ internal static class RegistrationDiscovery
 
         if (legacyVersion is not null)
         {
-            if (namedArray.Key is not null && !namedArray.Value.IsNull && !namedArray.Value.Values.IsEmpty)
+            if (namedArray.Key is not null && namedArray.Value.Kind == TypedConstantKind.Array &&
+                !namedArray.Value.IsNull && !namedArray.Value.Values.IsEmpty)
             {
                 diagnostics.Add(new(TypeGenDiagnosticCodes.ConflictingApiVersions, TypeGenDiagnosticSeverity.Error,
                     "Use either the legacy apiVersion parameter or a non-empty ApiVersions array, not both.", location));
@@ -133,40 +156,26 @@ internal static class RegistrationDiscovery
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(name))
+        if (name is not null && !string.IsNullOrWhiteSpace(name))
         {
             resources.Add(new(name, versions.ToImmutable(), type, location));
         }
     }
 
-    private static AttributeData? FindResourceAttribute(INamedTypeSymbol type, INamedTypeSymbol attributeType)
-    {
-        for (var current = type; current is not null; current = current.BaseType)
-        {
-            var attribute = current.GetAttributes().FirstOrDefault(attribute =>
-                SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, attributeType));
-            if (attribute is not null)
-            {
-                return attribute;
-            }
-        }
-
-        return null;
-    }
-
     private static SourceLocation? GetLocation(
         INamedTypeSymbol type,
         AttributeData attribute,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TypeGenerationSourceCapture? sources)
     {
         if (attribute.ApplicationSyntaxReference is { } syntax &&
             type.DeclaringSyntaxReferences.Any(declaration => declaration.SyntaxTree == syntax.SyntaxTree &&
                 declaration.Span.Contains(syntax.Span)))
         {
-            return SourceLocationConverter.FromLocation(syntax.GetSyntax(cancellationToken).GetLocation());
+            return SourceLocationConverter.FromLocation(syntax.GetSyntax(cancellationToken).GetLocation(), sources);
         }
 
-        return SourceLocationConverter.FromSymbol(type);
+        return SourceLocationConverter.FromSymbol(type, sources);
     }
 
     private static bool IsPubliclyVisible(INamedTypeSymbol type)

@@ -16,14 +16,27 @@ internal static class TypePropertyReader
         INamedTypeSymbol attributeType,
         SourceLocation? location,
         ImmutableArray<TypeGenDiagnostic>.Builder diagnostics,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TypeGenerationSourceCapture? sources = null)
     {
         AttributeData? annotation = null;
         for (var current = property; current is not null; current = current.OverriddenProperty)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            annotation = current.GetAttributes().FirstOrDefault(attribute =>
-                SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, attributeType));
+            var annotations = current.GetAttributes().Where(attribute =>
+                SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, attributeType)).ToArray();
+            if (annotations.Length > 1)
+            {
+                var locations = annotations.Select(attribute => attribute.ApplicationSyntaxReference is { } syntax
+                    ? SourceLocationConverter.FromLocation(syntax.GetSyntax(cancellationToken).GetLocation(), sources)
+                    : location).ToArray();
+                var diagnostic = new TypeGenDiagnostic(TypeGenDiagnosticCodes.InvalidAuthoringAttribute, TypeGenDiagnosticSeverity.Error,
+                    $"Property '{current.ToDisplayString()}' declares more than one TypeProperty attribute.", locations[0]);
+                diagnostics.Add(diagnostic);
+                sources?.SetRelated(diagnostic, locations);
+                return (null, PropertyFlags.None, false);
+            }
+            annotation = annotations.SingleOrDefault();
             if (annotation is not null ||
                 (current.OverriddenProperty is { } overridden &&
                     !PropertySignatureComparer.HaveSameSignature(current, overridden)))
@@ -34,6 +47,20 @@ internal static class TypePropertyReader
 
         if (annotation is null)
         {
+            return (null, PropertyFlags.None, false);
+        }
+
+        if (annotation.AttributeConstructor is null || annotation.ConstructorArguments.Length != 3 ||
+            !annotation.NamedArguments.IsEmpty ||
+            annotation.ConstructorArguments.Any(argument => argument.Kind == TypedConstantKind.Error) ||
+            annotation.ConstructorArguments[1].Value is not int ||
+            annotation.ConstructorArguments[2].Value is not bool)
+        {
+            diagnostics.Add(new(TypeGenDiagnosticCodes.InvalidAuthoringAttribute, TypeGenDiagnosticSeverity.Error,
+                $"Cannot interpret the TypeProperty arguments on '{property.ToDisplayString()}'. Resolve the attribute binding errors.",
+                annotation.ApplicationSyntaxReference is { } invalidSyntax
+                    ? SourceLocationConverter.FromLocation(invalidSyntax.GetSyntax(cancellationToken).GetLocation(), sources)
+                    : location));
             return (null, PropertyFlags.None, false);
         }
 
@@ -48,7 +75,7 @@ internal static class TypePropertyReader
             diagnostics.Add(new(TypeGenDiagnosticCodes.InvalidPropertyFlags, TypeGenDiagnosticSeverity.Error,
                 $"Property '{property.Name}' uses unknown TypeProperty flag bits: {(int)(rawFlags & ~knownFlags)}.",
                 annotation.ApplicationSyntaxReference is { } syntax
-                    ? SourceLocationConverter.FromLocation(syntax.GetSyntax(cancellationToken).GetLocation())
+                    ? SourceLocationConverter.FromLocation(syntax.GetSyntax(cancellationToken).GetLocation(), sources)
                     : location));
         }
 

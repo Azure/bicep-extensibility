@@ -31,6 +31,8 @@ public sealed record TypeGenerationResult
 
     public ImmutableArray<TypeGenDiagnostic> Diagnostics { get; }
 
+    internal TypeGenerationSourceProvenance SourceProvenance { get; init; } = TypeGenerationSourceProvenance.Empty;
+
     public bool Succeeded =>
         Model is not null &&
         !Diagnostics.Any(diagnostic => diagnostic.Severity == TypeGenDiagnosticSeverity.Error);

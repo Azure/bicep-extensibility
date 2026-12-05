@@ -13,6 +13,8 @@ public static class TypeGenDiagnosticCodes
 
     public const string InvalidAuthoringSdk = "TG1102";
 
+    public const string InvalidAuthoringAttribute = "TG1103";
+
     public const string InvalidResourceName = "TG1201";
 
     public const string InvalidApiVersions = "TG1202";
@@ -86,4 +88,12 @@ public static class TypeGenDiagnosticCodes
     public const string BackendArchiveWriteFailure = "TG2501";
 
     public const string BackendInvalidArchive = "TG2502";
+
+    public const string InvalidManifest = "TG3001";
+
+    public const string InvalidBuildConfiguration = "TG3101";
+
+    public const string InvalidContributionArtifact = "TG3102";
+
+    public const string GeneratorFailure = "TG3103";
 }

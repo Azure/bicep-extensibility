@@ -1,44 +1,43 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
-
 using System.Collections.Immutable;
 using Azure.Deployments.Extensibility.TypeGeneration.Diagnostics;
 using Microsoft.CodeAnalysis;
 
 namespace Azure.Deployments.Extensibility.TypeGeneration.Roslyn.Properties;
-
 internal static class EffectivePropertyCollector
 {
-    public static ImmutableArray<EffectiveProperty> Collect(
-        INamedTypeSymbol schema,
-        AuthoringSymbols symbols,
-        ImmutableArray<TypeGenDiagnostic>.Builder diagnostics,
-        CancellationToken cancellationToken = default)
+    public static ImmutableArray<EffectiveProperty> Collect(INamedTypeSymbol schema, AuthoringSymbols symbols, ImmutableArray<TypeGenDiagnostic>.Builder diagnostics, CancellationToken cancellationToken = default, TypeGenerationSourceCapture? sources = null, Action<TypeGenDiagnostic, IPropertySymbol?>? report = null)
     {
         var properties = ImmutableArray.CreateBuilder<EffectiveProperty>();
         var hidingProperties = new List<IPropertySymbol>();
         for (var current = schema; current is not null; current = current.BaseType)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (current.TypeKind == TypeKind.Error)
+            {
+                var diagnostic = new TypeGenDiagnostic(TypeGenDiagnosticCodes.UnsupportedType, TypeGenDiagnosticSeverity.Error, $"Schema '{schema.ToDisplayString()}' has an unresolved base type '{current.ToDisplayString()}'.", SourceLocationConverter.FromSymbol(schema, sources));
+                diagnostics.Add(diagnostic);
+                report?.Invoke(diagnostic, null);
+                break;
+            }
+
             IEnumerable<IPropertySymbol> members = current.GetMembers().OfType<IPropertySymbol>();
             if (current.DeclaringSyntaxReferences.Length > 1)
             {
                 // Partial declarations have no cross-file source order; choose paths without reordering within a file.
-                members = members.OrderBy(property => SourceLocationConverter.FromSymbol(property)?.FilePath ?? string.Empty, StringComparer.Ordinal)
-                    .ThenBy(property => SourceLocationConverter.FromSymbol(property)?.Start ?? -1);
+                members = members.OrderBy(property => SourceLocationConverter.FromSymbol(property, sources)?.FilePath ?? string.Empty, StringComparer.Ordinal).ThenBy(property => SourceLocationConverter.FromSymbol(property, sources)?.Start ?? -1);
             }
 
             foreach (var property in members)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (property.IsStatic ||
-                    (!SymbolEqualityComparer.Default.Equals(current, schema) &&
-                        property.DeclaredAccessibility == Accessibility.Private))
+                if (property.IsStatic || (!SymbolEqualityComparer.Default.Equals(current, schema) && property.DeclaredAccessibility == Accessibility.Private))
                 {
                     continue;
                 }
 
-                if (hidingProperties.Any(derived => PropertySignatureComparer.HaveSameSignature(derived, property)))
+                if (hidingProperties.Any(derived => !SymbolEqualityComparer.Default.Equals(derived.ContainingType, property.ContainingType) && PropertySignatureComparer.HaveSameSignature(derived, property)))
                 {
                     continue;
                 }
@@ -49,32 +48,39 @@ internal static class EffectivePropertyCollector
                     continue;
                 }
 
-                var location = SourceLocationConverter.FromSymbol(property) ?? SourceLocationConverter.FromSymbol(schema);
+                var location = SourceLocationConverter.FromSymbol(property, sources);
                 if (property.IsIndexer)
                 {
-                    diagnostics.Add(new(TypeGenDiagnosticCodes.UnsupportedIndexer, TypeGenDiagnosticSeverity.Error,
-                        $"Indexer '{property.Name}' cannot be exported as an object property.", location));
+                    var diagnostic = new TypeGenDiagnostic(TypeGenDiagnosticCodes.UnsupportedIndexer, TypeGenDiagnosticSeverity.Error, $"Indexer '{property.Name}' cannot be exported as an object property.", location);
+                    diagnostics.Add(diagnostic);
+                    report?.Invoke(diagnostic, property);
                     continue;
                 }
 
-                var metadata = TypePropertyReader.Read(property, symbols.TypeProperty, location, diagnostics, cancellationToken);
-                properties.Add(new(property,
-                    $"{property.Name[..1].ToLowerInvariant()}{property.Name[1..]}",
-                    metadata.Description, metadata.Flags, metadata.IsSecure, location));
+                var start = diagnostics.Count;
+                var metadata = TypePropertyReader.Read(property, symbols.TypeProperty, location, diagnostics, cancellationToken, sources);
+                for (var index = start; index < diagnostics.Count; index++)
+                {
+                    report?.Invoke(diagnostics[index], property);
+                }
+
+                properties.Add(new(property, PublicName(property), metadata.Description, metadata.Flags, metadata.IsSecure, location));
             }
         }
 
-        foreach (var group in properties.GroupBy(property => property.Name, StringComparer.Ordinal)
-            .Where(group => group.Count() > 1))
+        foreach (var group in properties.GroupBy(property => property.Name, StringComparer.Ordinal).Where(group => group.Count() > 1))
         {
             foreach (var property in group)
             {
-                diagnostics.Add(new(TypeGenDiagnosticCodes.DuplicatePropertyName, TypeGenDiagnosticSeverity.Error,
-                    $"Multiple effective properties export the name '{property.Name}'. Rename the conflicting CLR properties.",
-                    property.SourceLocation));
+                var diagnostic = new TypeGenDiagnostic(TypeGenDiagnosticCodes.DuplicatePropertyName, TypeGenDiagnosticSeverity.Error, $"Multiple effective properties export the name '{property.Name}'. Rename the conflicting CLR properties.", property.SourceLocation);
+                diagnostics.Add(diagnostic);
+                sources?.SetRelated(diagnostic, group.Select(other => other.SourceLocation));
+                report?.Invoke(diagnostic, property.Symbol);
             }
         }
 
         return properties.ToImmutable();
     }
+
+    internal static string PublicName(IPropertySymbol property) => $"{property.Name.Substring(0, 1).ToLowerInvariant()}{property.Name.Substring(1)}";
 }

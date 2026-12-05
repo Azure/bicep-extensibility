@@ -438,7 +438,8 @@ public class TypeMappingTests
         var values = Assert.IsType<ArrayTypeDefinition>(NullableValue(Assert.Single(child.Properties).Type));
         Assert.IsType<StringTypeDefinition>(NullableValue(values.ItemType));
         Assert.Equal("R", Assert.Single(result.Model!.ResourceTypes).Name);
-        Assert.Equal("Current.cs", Assert.Single(child.Properties).SourceLocation!.FilePath);
+        Assert.Null(child.SourceLocation);
+        Assert.Null(Assert.Single(child.Properties).SourceLocation);
     }
 
     [Fact]

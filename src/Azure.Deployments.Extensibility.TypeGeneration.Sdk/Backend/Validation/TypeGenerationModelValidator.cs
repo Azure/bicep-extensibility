@@ -249,41 +249,10 @@ public static class TypeGenerationModelValidator
         }
 
         private void ValidateRegistrations(List<ResourceTypeDefinition> registrations, SourceLocation? modelLocation)
-        {
-            foreach (var group in registrations.GroupBy(resource => resource.Name, StringComparer.Ordinal))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var unversioned = group.Where(resource => resource.ApiVersions.IsEmpty).ToArray();
-                if (unversioned.Length > 0 && unversioned.Length != group.Count())
-                {
-                    foreach (var resource in group)
-                    {
-                        Error(TypeGenDiagnosticCodes.BackendConflictingResources,
-                            $"Resource '{group.Key}' mixes versioned and unversioned definitions.", resource.SourceLocation ?? modelLocation);
-                    }
-                }
-
-                if (unversioned.Length > 1)
-                {
-                    foreach (var resource in unversioned)
-                    {
-                        Error(TypeGenDiagnosticCodes.BackendConflictingResources,
-                            $"Unversioned resource '{group.Key}' is registered more than once.", resource.SourceLocation ?? modelLocation);
-                    }
-                }
-
-                foreach (var versions in group.SelectMany(resource => resource.ApiVersions.Select(version => (Resource: resource, Version: version)))
-                    .GroupBy(item => item.Version, StringComparer.Ordinal).Where(versions => versions.Count() > 1))
-                {
-                    foreach (var item in versions)
-                    {
-                        Error(TypeGenDiagnosticCodes.BackendConflictingResources,
-                            $"Resource '{group.Key}' API version '{versions.Key}' is registered more than once.",
-                            item.Resource.SourceLocation ?? modelLocation);
-                    }
-                }
-            }
-        }
+            => TypeGenerationRegistrationValidator.Validate(registrations,
+                resource => resource.Name, resource => resource.ApiVersions,
+                (resource, message, _) => Error(TypeGenDiagnosticCodes.BackendConflictingResources,
+                    message, resource.SourceLocation ?? modelLocation), cancellationToken);
 
         private void AddRoot(TypeDefinition? type, SourceLocation? location, string context)
         {

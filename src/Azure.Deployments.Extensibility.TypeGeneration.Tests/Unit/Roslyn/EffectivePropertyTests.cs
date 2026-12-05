@@ -391,7 +391,7 @@ public class EffectivePropertyTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void RealMetadataReferences_UseTheCurrentRootWhenTheMemberHasNoSource(bool invalidFlags)
+    public void RealMetadataReferences_DoNotInventMemberDeclarationLocations(bool invalidFlags)
     {
         var flags = invalidFlags ? "(ObjectTypePropertyFlags)32" : "ObjectTypePropertyFlags.Identifier";
         var library = RoslynCompilationFactory.Create(Imports + $$"""
@@ -407,7 +407,7 @@ public class EffectivePropertyTests
         var property = Assert.Single(result.Properties);
 
         Assert.DoesNotContain(property.Symbol.Locations, location => location.IsInSource);
-        Assert.Equal("ImportedRoot.cs", property.SourceLocation!.FilePath);
+        Assert.Null(property.SourceLocation);
         Assert.Equal(SpecialType.System_String, property.Symbol.Type.SpecialType);
         Assert.Equal("Imported", property.Description);
         Assert.True(property.IsSecure);

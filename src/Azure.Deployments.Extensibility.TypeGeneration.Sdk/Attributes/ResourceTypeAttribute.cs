@@ -9,6 +9,7 @@ namespace Azure.Deployments.Extensibility.TypeGeneration.Attributes;
 /// <remarks>
 /// Use either the legacy constructor API version or <see cref="ApiVersions"/> to register versions.
 /// The frontend interprets these inputs without instantiating the attribute.
+/// A derived class must declare its own marker to register a resource; property inheritance is unchanged.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false)]
 public class ResourceTypeAttribute : Attribute

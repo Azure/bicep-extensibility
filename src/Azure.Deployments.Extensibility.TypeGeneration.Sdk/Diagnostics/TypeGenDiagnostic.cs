@@ -16,4 +16,5 @@ public enum TypeGenDiagnosticSeverity
     Info,
     Warning,
     Error,
+    Hidden,
 }

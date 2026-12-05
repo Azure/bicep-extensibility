@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.Collections.Immutable;
+using Azure.Deployments.Extensibility.TypeGeneration.Diagnostics;
 using Azure.Deployments.Extensibility.TypeGeneration.Semantics;
 using Microsoft.CodeAnalysis;
 
@@ -13,4 +14,7 @@ internal sealed record ResourceRegistration(
     INamedTypeSymbol Schema,
     SourceLocation? SourceLocation);
 
-internal sealed record ConfigurationRegistration(INamedTypeSymbol Schema, SourceLocation? SourceLocation);
+internal sealed record ConfigurationRegistration(
+    INamedTypeSymbol Schema,
+    SourceLocation? SourceLocation,
+    ImmutableArray<TypeGenDiagnostic> Diagnostics);

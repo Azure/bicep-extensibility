@@ -146,7 +146,8 @@ internal sealed class RealProjectFixture : IDisposable
     public Task<ProcessResult> RunToolAsync(params string[] args) =>
         RunProcessAsync(DirectoryPath, [ToolAssemblyPath, .. args]);
 
-    public static async Task<ProcessResult> RunProcessAsync(string workingDirectory, string[] args)
+    public static async Task<ProcessResult> RunProcessAsync(string workingDirectory, string[] args,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         using var process = new Process
         {
@@ -161,6 +162,10 @@ internal sealed class RealProjectFixture : IDisposable
         foreach (var arg in args)
         {
             process.StartInfo.ArgumentList.Add(arg);
+        }
+        if (environment is not null)
+        {
+            foreach (var pair in environment) { process.StartInfo.Environment[pair.Key] = pair.Value; }
         }
 
         process.Start();

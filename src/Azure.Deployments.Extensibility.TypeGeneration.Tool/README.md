@@ -137,12 +137,16 @@ complete model to succeed, respecting the project's warning settings. A generati
 remains fatal even if the compiler's corresponding failure warning is suppressed. Generated
 source locations use virtual paths; source line/column information is shown when available.
 
-The Host retains immutable source text from the actual root compilation and reachable compilation
-references, including generated trees. Later backend diagnostics reuse this snapshot after the
-Workspace is disposed; no second project load, generator execution or disk reread is required.
-If a path has conflicting source texts, is unknown, or has an invalid span, formatting preserves
-the original span instead of inventing a line/column. Physical UTF-16 offsets are used, not `#line`
-remapping.
+The Host retains the frontend's captured provenance alongside immutable source text from the
+actual compilation and reachable compilation references, including generated trees. Later
+backend diagnostics reuse these snapshots after the Workspace is disposed; no second project
+load, generator execution or disk reread is required.
+For locations captured by the frontend, formatting uses a visible `#line` position when one
+exists, otherwise the captured physical range. Hidden mappings do not replace the physical
+range. The ETSM still contains the original physical path and UTF-16 offset.
+Reference-based provenance distinguishes source trees with the same path. Diagnostics without
+that association retain the legacy source-text fallback; conflicting paths, unknown sources
+and invalid spans are not assigned a guessed line/column.
 
 The compatibility tests cover an incremental generator adding properties/helper types,
 additional files and compiler options, generated types in a referenced project, error/warning

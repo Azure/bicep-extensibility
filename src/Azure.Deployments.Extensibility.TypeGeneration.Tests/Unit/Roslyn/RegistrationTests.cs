@@ -116,8 +116,8 @@ public class RegistrationTests
 
     [Theory]
     [InlineData("")]
-    [InlineData(", ApiVersions = new[] { \"v1\" }")]
-    public void DuplicateNames_AreRejectedForUnversionedAndDisjointVersions(string firstVersions)
+    [InlineData(", ApiVersions = new[] { \"v2\" }")]
+    public void DuplicateNames_AreRejectedForUnversionedAndOverlappingVersions(string firstVersions)
     {
         var diagnostics = Errors(Build(
             $"[ResourceType(\"W\"{firstVersions})] public class First {{ }}\n" +
@@ -276,7 +276,7 @@ public class RegistrationTests
     }
 
     [Fact]
-    public void InheritedResourceMarker_UsesDerivedDeclarationForLocation()
+    public void ReferencedResourceMarker_DoesNotRegisterAnUnmarkedSubclass()
     {
         var reference = RoslynCompilationFactory.Create(
             Import + "[ResourceType(\"W\", \"legacy\")] public class Base { }").WithAssemblyName("ResourceLibrary");
@@ -285,15 +285,11 @@ public class RegistrationTests
                 .AddReferences(reference.ToMetadataReference()), Metadata);
 
         Assert.True(result.Succeeded);
-        var resource = Assert.Single(result.Model!.ResourceTypes);
-        Assert.Equal("W", resource.Name);
-        Assert.Equal<string>(["legacy"], resource.ApiVersions);
-        Assert.Equal("Derived.cs", resource.SourceLocation!.FilePath);
-        Assert.Equal("Derived", Assert.IsType<ObjectTypeDefinition>(resource.Body).Name);
+        Assert.Empty(result.Model!.ResourceTypes);
     }
 
     [Fact]
-    public void InheritedAndExplicitResourceMarkers_FollowNearestDeclaration()
+    public void ResourceMarkers_MustBeDeclaredOnEachRegisteredClass()
     {
         var result = Build("""
             [ResourceType("Base")] public class Base { }
@@ -302,12 +298,12 @@ public class RegistrationTests
         Assert.True(result.Succeeded);
         Assert.Equal(["Base", "Derived"], result.Model!.ResourceTypes.Select(resource => resource.Name));
 
-        var errors = Errors(Build("""
+        var unmarked = Build("""
             [ResourceType("Base")] public class Base { }
             public class Derived : Base { }
-            """));
-        Assert.Equal(2, errors.Length);
-        Assert.All(errors, error => Assert.Equal(TypeGenDiagnosticCodes.DuplicateResourceName, error.Code));
+            """);
+        Assert.True(unmarked.Succeeded);
+        Assert.Equal("Base", Assert.Single(unmarked.Model!.ResourceTypes).Name);
     }
 
     [Fact]
