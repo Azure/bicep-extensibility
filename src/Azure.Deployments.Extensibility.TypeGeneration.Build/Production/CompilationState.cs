@@ -65,27 +65,10 @@ internal static class CompilationState
             ProductionPaths.Comparer.Equals(plan.ImplementationAssemblyPath, verified.ImplementationAssemblyPath),
             "The verified artifact does not belong to the selected output plan.");
         var project = verified.Header.Project;
-        var item = new TaskItem(plan.CarrierPath);
-        Dictionary<string, string> metadata = new(StringComparer.Ordinal)
-        {
-            ["ProjectPath"] = project.ProjectPath,
-            ["TargetFramework"] = project.TargetFramework,
-            ["Configuration"] = project.Configuration,
-            ["Platform"] = project.Platform,
-            ["RuntimeIdentifier"] = project.RuntimeIdentifier ?? "",
-            ["BuildVariantKey"] = project.BuildVariantKey,
-            ["ProtocolVersion"] = verified.Header.ProtocolVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["ProducerVersion"] = verified.Header.ProducerVersion,
-            ["AssemblyName"] = project.AssemblyName,
-            ["AssemblyIdentity"] = project.AssemblyIdentity,
-            ["CarrierPath"] = verified.CarrierPath,
-            ["ImplementationAssemblyPath"] = verified.ImplementationAssemblyPath,
-            ["ProducerContextPath"] = plan.ProducerContextPath,
-            ["PendingMarkerPath"] = plan.PendingMarkerPath,
-            ["ManifestContentHash"] = verified.ManifestContentHash,
-            ["AssemblyMvid"] = verified.AssemblyMvid.ToString("D"),
-        };
-        foreach (var pair in metadata) { item.SetMetadata(pair.Key, pair.Value); }
-        return item;
+        return ManifestArtifactDescriptorItemCodec.Encode(new(
+            new(project.ProjectPath, project.TargetFramework, project.Configuration, project.Platform, project.RuntimeIdentifier, project.BuildVariantKey),
+            verified.Header.ProtocolVersion, verified.Header.ProducerVersion, project.AssemblyName, project.AssemblyIdentity,
+            verified.CarrierPath, verified.ImplementationAssemblyPath, plan.ProducerContextPath, plan.PendingMarkerPath,
+            verified.ManifestContentHash, verified.AssemblyMvid));
     }
 }

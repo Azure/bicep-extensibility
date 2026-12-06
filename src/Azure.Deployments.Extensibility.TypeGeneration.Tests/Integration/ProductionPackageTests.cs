@@ -437,7 +437,7 @@ public class ProductionPackageTests(ProductionPackageFixture fixture) : IClassFi
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ProducerOnlyPackage_RejectsRootPublicationAndPreservesUnownedFiles(bool insideIntermediate)
+    public async Task RootFailureAndPublication_PreserveUnownedFiles(bool insideIntermediate)
     {
         var project = await fixture.CreateAsync("net10.0");
         var directory = Path.GetDirectoryName(project)!;
@@ -451,10 +451,18 @@ public class ProductionPackageTests(ProductionPackageFixture fixture) : IClassFi
             .Save(Path.Combine(directory, "Settings.props"));
         var failed = await fixture.BuildAsync(project);
         Assert.NotEqual(0, failed.ExitCode);
-        Assert.Contains("Root aggregation and type-package publication are not connected", failed.Log);
+        Assert.Contains("TG1001", failed.Log);
         AssertSnapshot(before, [destination]);
         var writes = File.ReadAllLines(Path.Combine(Intermediate(project, "net10.0"), "Consumer.csproj.FileListAbsolute.txt"));
         Assert.DoesNotContain(destination, writes);
+        new XDocument(new XElement("Project", new XElement("PropertyGroup",
+            new XElement("BicepTypeGenerationEnabled", "true"), new XElement("BicepTypeGenerationOutputPath", destination),
+            new XElement("BicepExtensionName", "Example"), new XElement("BicepExtensionVersion", "1"))))
+            .Save(Path.Combine(directory, "Settings.props"));
+        var unowned = await fixture.BuildAsync(project);
+        Assert.NotEqual(0, unowned.ExitCode);
+        Assert.Contains("TG3202", unowned.Log);
+        AssertSnapshot(before, [destination]);
         var clean = await fixture.BuildAsync(project, "Clean");
         Assert.NotEqual(0, clean.ExitCode);
         Assert.Contains("Cannot establish ownership", clean.Log);

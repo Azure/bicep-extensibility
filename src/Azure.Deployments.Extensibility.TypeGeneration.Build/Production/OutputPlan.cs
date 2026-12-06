@@ -49,11 +49,7 @@ internal sealed record OutputPlan(
     public IEnumerable<string> ArtifactPaths => [ImplementationAssemblyPath, CarrierPath, ProducerContextPath, PendingMarkerPath, DefaultPackagePath, ReceiptPath];
 
     public TaskItem ToItem()
-    {
-        var item = new TaskItem(Context.ProjectPath);
-        foreach (var pair in Fields()) { item.SetMetadata(pair.Key, pair.Value); }
-        return item;
-    }
+        => LiteralTaskItem.Create(Context.ProjectPath, Fields());
 
     public Dictionary<string, string> Fields() => new(StringComparer.Ordinal)
     {
@@ -144,6 +140,27 @@ internal sealed record OutputPlan(
             writer.WriteEndObject();
         }
         return stream.ToArray();
+    }
+
+    public IEnumerable<ITaskItem> GetProtectedInputs(IEnumerable<ITaskItem> reserved, IEnumerable<ITaskItem> noneItems, string defaultItemsProjectPath)
+    {
+        var directory = Path.GetDirectoryName(Context.ProjectPath)!;
+        var defaultItems = defaultItemsProjectPath.Length == 0 ? null : ProductionPaths.File(defaultItemsProjectPath, directory);
+        foreach (var item in reserved) { yield return item; }
+        foreach (var item in noneItems)
+        {
+            var definingProject = item.GetMetadata("DefiningProjectFullPath");
+            // A published in-project package is picked up by the SDK's next default None glob.
+            // Explicit items and metadata updates remain protected; publication still checks ownership.
+            if (GeneratePackage && defaultItems is not null && definingProject.Length > 0 && !string.IsNullOrWhiteSpace(item.ItemSpec) &&
+                ProductionPaths.Comparer.Equals(ProductionPaths.File(item.ItemSpec, directory), PackagePath) &&
+                ProductionPaths.Comparer.Equals(ProductionPaths.File(definingProject, directory), defaultItems) &&
+                item.CloneCustomMetadata().Count == 0)
+            {
+                continue;
+            }
+            yield return item;
+        }
     }
 
     public void ValidateInputs(IEnumerable<ITaskItem> inputs, bool rejectGeneratedSources)

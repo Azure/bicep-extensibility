@@ -157,6 +157,14 @@ these are consumer policies, not evidence that a package field was dropped. See 
 and [implicit-null flag mapping](https://github.com/Azure/bicep/blob/cec7951cf694f1067eb17b5b062209fb66c710a9/src/Bicep.Core/TypeSystem/Providers/Extensibility/ExtensionResourceTypeFactory.cs#L167).
 No deployment or registry publishing is part of this verification.
 
+The installed Build path has also been checked separately with Bicep CLI
+**0.49.2 (`b34271ac51`)**. S packages from both supported producer targets, recursive
+disjoint versions, empty/configuration-only and unversioned outputs load without
+changing their inner archive bytes. Identifier/configuration errors and wrong typed
+outputs are hard failures. Ordinary property mismatches and read-only assignments
+can remain warnings (BCP036/BCP073, exit 0). These observations do not replace the
+historical CLI-version record above or claim runtime/deployment validation.
+
 ## See an error with a source location
 
 The [DuplicateConfiguration fixture](../../src/Azure.Deployments.Extensibility.TypeGeneration.Tests/Fixtures/DuplicateConfiguration/DuplicateConfiguration.csproj)
@@ -217,5 +225,35 @@ directory prefix to `<project>/`. Type names, flags, descriptions, IDs, ordering
 line/column numbers are not removed or rewritten. Tree output contains no machine-specific
 source paths. Do not update a snapshot just to hide a semantic or diagnostic change.
 
-This sample demonstrates source analysis, tree inspection and type-package generation, not
-automatic build integration or deployment.
+## Alternative: generation during normal Build
+
+This checked-in sample remains a standalone CLI example. It has not been silently
+opted into automatic generation. To try the separate Build path in a disposable
+copy, add a private package reference from your local/published feed:
+
+```xml
+<ItemGroup>
+  <PackageReference Include="Bicep.TypeGeneration.Build" Version="VERSION" PrivateAssets="all" />
+</ItemGroup>
+<PropertyGroup>
+  <BicepTypeGenerationEnabled>true</BicepTypeGenerationEnabled>
+</PropertyGroup>
+```
+
+Use the Build Package version matching the SDK release. Keep the sample's existing
+extension name/version properties. Restore the copy, then run ordinary `dotnet build`.
+Unlike CLI inspection, this builds the authoring assembly. It produces the reserved
+`obj\<configuration>\<framework>\bicep-type-generation\types.tgz` after successful
+compilation and artifact verification. Repeated Build can skip the compiler but still
+checks the original artifacts. Deleting only that package allows Build to recreate it
+without forcing a compilation.
+
+Cross-project registration is opt-in through
+`BicepTypeGenerationIncludeProjectReferences=true`. Every selected project needs a
+direct reference to the same Build Package version. The CLI remains root-only.
+Custom Build output paths have receipt-based ownership rules; Clean must not adopt
+or delete an unrelated file. See the
+[Build README](../../src/Azure.Deployments.Extensibility.TypeGeneration.Build/README.md)
+for multi-target output isolation, supported hosts, publication and Rebuild rules.
+Current positive Build evidence is Windows/NTFS with SDK 10.0.404. IDE and Unix
+validation are deferred, not claimed as passing. Neither path deploys an extension.

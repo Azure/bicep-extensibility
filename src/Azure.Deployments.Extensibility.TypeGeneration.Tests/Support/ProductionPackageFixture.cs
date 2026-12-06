@@ -13,6 +13,7 @@ namespace Azure.Deployments.Extensibility.TypeGeneration.Tests.Support;
 
 public sealed class ProductionPackageFixture : IAsyncLifetime
 {
+    private static readonly SemaphoreSlim PackageBuildLock = new(1, 1);
     private readonly bool retain = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BICEP_TYPEGEN_TEST_ARTIFACTS"));
     private int invocation;
     private string? upgradedVersion;
@@ -30,12 +31,7 @@ public sealed class ProductionPackageFixture : IAsyncLifetime
         Directory.CreateDirectory(Root);
         foreach (var name in new[] { "Sdk", "Build" })
         {
-            var project = Path.Combine(RealProjectFixture.RepositoryRoot, "src", $"Azure.Deployments.Extensibility.TypeGeneration.{name}",
-                $"Azure.Deployments.Extensibility.TypeGeneration.{name}.csproj");
-            var result = await RealProjectFixture.RunProcessAsync(RealProjectFixture.RepositoryRoot,
-                ["pack", project, "--configuration", Configuration, "--no-restore", "--output", Feed, "--nologo", "-nr:false"]);
-            File.WriteAllText(Path.Combine(Root, $"Pack_{name}.log"), result.Output + result.Error);
-            Assert.True(result.ExitCode == 0, result.Output + result.Error);
+            await PackAsync(name, $"Pack_{name}.log");
         }
         var package = Directory.GetFiles(Feed, "Bicep.TypeGeneration.Build.*.nupkg").Single();
         using (var zip = ZipFile.OpenRead(package))
@@ -92,8 +88,15 @@ public sealed class ProductionPackageFixture : IAsyncLifetime
     internal async Task<string> CreateAsync(string framework, bool authoring = true, string extraProperties = "")
     {
         var directory = Path.Combine(Root, "consumer space " + Guid.NewGuid().ToString("N"));
+        var project = CreateProject(directory, "Consumer", framework, authoring, extraProperties);
+        await RestoreAsync(project);
+        return project;
+    }
+
+    internal string CreateProject(string directory, string name, string framework, bool authoring = true, string extraProperties = "")
+    {
         Directory.CreateDirectory(directory);
-        var project = Path.Combine(directory, "Consumer.csproj");
+        var project = Path.Combine(directory, name + ".csproj");
         new XDocument(new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"),
             new XElement("PropertyGroup",
                 new XElement(framework.Contains(';') ? "TargetFrameworks" : "TargetFramework", framework),
@@ -113,7 +116,7 @@ public sealed class ProductionPackageFixture : IAsyncLifetime
               <Target Name="ObserveProducerForTest" AfterTargets="Build" DependsOnTargets="CompleteBicepTypeGenerationProjectBuild"
                       Condition="'$(IsCrossTargetingBuild)' != 'true' And '$(DesignTimeBuild)' != 'true'">
                 <Error Condition="'@(_BicepTypeGenerationRecordedLocalArtifact)' == ''" Text="TEST: no current descriptor." />
-                <Message Importance="high" Text="TGTEST_DESCRIPTOR|@(_BicepTypeGenerationRecordedLocalArtifact->'%(TargetFramework)|%(Identity)|%(CarrierPath)|%(ManifestContentHash)|%(AssemblyMvid)|%(ProjectPath)|%(ProducerVersion)|%(BuildVariantKey)')" />
+                <Message Importance="high" Text="TGTEST_DESCRIPTOR|@(_BicepTypeGenerationRecordedLocalArtifact->'%(TargetFramework)|%(Identity)|%(CarrierPath)|%(ManifestContentHash)|%(AssemblyMvid)|%(ProjectPath)|%(ProducerVersion)|%(BuildVariantKey)|%(Configuration)|%(Platform)|%(RuntimeIdentifier)|%(ProtocolVersion)|%(AssemblyName)|%(AssemblyIdentity)|%(ImplementationAssemblyPath)|%(ProducerContextPath)|%(PendingMarkerPath)')" />
                 <Message Importance="high" Text="TGTEST_WRITES|@(FileWrites, '|')" />
                 <Message Importance="high" Text="TGTEST_INPUTS|@(CustomAdditionalCompileInputs, '|')" />
                 <Message Importance="high" Text="TGTEST_OUTPUTS|@(CustomAdditionalCompileOutputs, '|')" />
@@ -130,25 +133,80 @@ public sealed class ProductionPackageFixture : IAsyncLifetime
             }
             """ : "public class OrdinaryLibrary { }");
         File.WriteAllText(Path.Combine(directory, "Other.cs"), "public static class Other { public static int Value() => 1; }");
-        await RestoreAsync(project);
         return project;
     }
 
-    internal async Task RestoreAsync(string project)
+    internal async Task RestoreAsync(string project, params string[] properties)
     {
-        var restore = await InvokeAsync(project, ["restore", project, "--packages", Cache, "--configfile", Path.Combine(Root, "NuGet.Config"), "--nologo"]);
+        var restore = await InvokeAsync(project, ["restore", project, "--packages", Cache, "--configfile", Path.Combine(Root, "NuGet.Config"), "--nologo", "-nr:false", .. properties]);
         Assert.True(restore.ExitCode == 0, restore.Output + restore.Error);
+    }
+
+    internal async Task<string> CreateRootAsync(string framework, bool authoring = true, string extraProperties = "")
+    {
+        var project = await CreateAsync(framework, authoring,
+            "<BicepTypeGenerationEnabled>true</BicepTypeGenerationEnabled><BicepExtensionName>Contoso</BicepExtensionName>" +
+            "<BicepExtensionVersion>1.2</BicepExtensionVersion><BicepExtensionIsSingleton>false</BicepExtensionIsSingleton>" + extraProperties);
+        if (authoring)
+        {
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(project)!, "CompilerCompatibility.cs"), """
+                #if NETSTANDARD2_0
+                namespace System.Runtime.CompilerServices
+                {
+                    [System.AttributeUsage(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Field | System.AttributeTargets.Property, Inherited = false)]
+                    internal sealed class RequiredMemberAttribute : System.Attribute { }
+                    [System.AttributeUsage(System.AttributeTargets.All, AllowMultiple = true, Inherited = false)]
+                    internal sealed class CompilerFeatureRequiredAttribute : System.Attribute
+                    {
+                        public CompilerFeatureRequiredAttribute(string name) { FeatureName = name; }
+                        public string FeatureName { get; }
+                        public bool IsOptional { get; set; }
+                    }
+                }
+                #endif
+                """);
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(project)!, "Model.cs"), """
+                using Azure.Bicep.Types.Concrete;
+                using Azure.Deployments.Extensibility.TypeGeneration.Attributes;
+                public class RepositoryIdentifiers
+                {
+                    [TypeProperty("Repository name", ObjectTypePropertyFlags.Identifier | ObjectTypePropertyFlags.Required)]
+                    public required string Name { get; set; }
+                }
+                [ResourceType("Repository", ApiVersions = new[] { "2026-08-01", "2026-09-01" })]
+                public sealed class Repository : RepositoryIdentifiers
+                {
+                    [TypeProperty("Repository description")]
+                    public string? Description { get; set; }
+                    [TypeProperty("Repository URL", ObjectTypePropertyFlags.ReadOnly)]
+                    public string? Url { get; set; }
+                }
+                [BicepConfiguration]
+                public sealed class ContosoConfiguration
+                {
+                    [TypeProperty("Organization")]
+                    public string? Organization { get; set; }
+                }
+                """);
+        }
+        var hooks = Path.Combine(Path.GetDirectoryName(project)!, "Hooks.targets");
+        var document = XDocument.Load(hooks);
+        document.Root!.Add(
+            new XElement("Target", new XAttribute("Name", "ObserveBeforeRootForTest"), new XAttribute("BeforeTargets", "GenerateBicepTypeGenerationPackage"),
+                new XElement("Message", new XAttribute("Importance", "high"), new XAttribute("Text", "TGTEST_BEFORE_ROOT_WRITES|@(FileWrites, '|')"))),
+            new XElement("Target", new XAttribute("Name", "ObserveRootForTest"), new XAttribute("AfterTargets", "GenerateBicepTypeGenerationPackage"),
+                new XElement("Error", new XAttribute("Condition", "'@(BicepTypeGenerationPackageOutput)' == ''"), new XAttribute("Text", "TEST: no current package item.")),
+                new XElement("Message", new XAttribute("Importance", "high"),
+                    new XAttribute("Text", "TGTEST_PACKAGE|@(BicepTypeGenerationPackageOutput->'%(Identity)|%(Changed)|%(ProjectPath)|%(TargetFramework)')")),
+                new XElement("Message", new XAttribute("Importance", "high"), new XAttribute("Text", "TGTEST_AFTER_ROOT_WRITES|@(FileWrites, '|')"))));
+        document.Save(hooks);
+        return project;
     }
 
     internal async Task<string> UpgradeVersionAsync()
     {
         if (upgradedVersion is not null) { return upgradedVersion; }
-        var project = Path.Combine(RealProjectFixture.RepositoryRoot, "src", "Azure.Deployments.Extensibility.TypeGeneration.Build",
-            "Azure.Deployments.Extensibility.TypeGeneration.Build.csproj");
-        var result = await RealProjectFixture.RunProcessAsync(RealProjectFixture.RepositoryRoot,
-            ["pack", project, "--configuration", Configuration, "--no-restore", "--output", Feed, "-p:OverrideBuildNumberOffset=1000", "--nologo", "-nr:false"]);
-        File.WriteAllText(Path.Combine(Root, "Pack_Upgrade.log"), result.Output + result.Error);
-        Assert.True(result.ExitCode == 0, result.Output + result.Error);
+        await PackAsync("Build", "Pack_Upgrade.log", "-p:OverrideBuildNumberOffset=1000");
         var package = Directory.GetFiles(Feed, "Bicep.TypeGeneration.Build.*.nupkg").Single(path =>
             !Path.GetFileName(path).Equals($"Bicep.TypeGeneration.Build.{Version}.nupkg", StringComparison.OrdinalIgnoreCase));
         using var zip = ZipFile.OpenRead(package);
@@ -158,18 +216,42 @@ public sealed class ProductionPackageFixture : IAsyncLifetime
         return upgradedVersion;
     }
 
-    internal async Task<PackageBuildResult> BuildAsync(string project, string target = "Build", params string[] properties)
+    private async Task PackAsync(string name, string logName, params string[] properties)
+    {
+        // These commands share repository obj files; consumer builds remain independently parallel.
+        await PackageBuildLock.WaitAsync();
+        try
+        {
+            var project = Path.Combine(RealProjectFixture.RepositoryRoot, "src", $"Azure.Deployments.Extensibility.TypeGeneration.{name}",
+                $"Azure.Deployments.Extensibility.TypeGeneration.{name}.csproj");
+            var result = await RealProjectFixture.RunProcessAsync(RealProjectFixture.RepositoryRoot,
+                ["pack", project, "--configuration", Configuration, "--no-restore", "--output", Feed, "--nologo", "-nr:false", .. properties]);
+            File.WriteAllText(Path.Combine(Root, logName), result.Output + result.Error);
+            Assert.True(result.ExitCode == 0, result.Output + result.Error);
+        }
+        finally { PackageBuildLock.Release(); }
+    }
+
+    internal Task<PackageBuildResult> BuildAsync(string project, string target = "Build", params string[] properties) =>
+        RunBuildAsync(project, ["msbuild", project, "-t:" + target, "-p:Configuration=Release", "-nologo", "-m:2", "-nr:false", "-v:minimal", .. properties]);
+
+    internal Task<PackageBuildResult> DotnetBuildAsync(string project, params string[] switches) =>
+        RunBuildAsync(project, ["build", project, "--configuration", "Release", "--nologo", "-m:2", "-nr:false", "-v:minimal", .. switches]);
+
+    internal Task<PackageBuildResult> DotnetCleanAsync(string project, params string[] switches) =>
+        RunBuildAsync(project, ["clean", project, "--configuration", "Release", "--nologo", "-m:2", "-nr:false", "-v:minimal", .. switches]);
+
+    private async Task<PackageBuildResult> RunBuildAsync(string project, string[] arguments)
     {
         var binlog = Path.Combine(Root, $"Build_{Interlocked.Increment(ref invocation):D4}.binlog");
-        var result = await InvokeAsync(project,
-            ["msbuild", project, "-t:" + target, "-p:Configuration=Release", "-nologo", "-m:2", "-nr:false", "-v:minimal", "-bl:" + binlog, .. properties]);
+        var result = await InvokeAsync(project, [.. arguments, "-bl:" + binlog]);
         var inspected = await RealProjectFixture.RunProcessAsync(RealProjectFixture.RepositoryRoot, [Inspector, binlog]);
         Assert.True(inspected.ExitCode == 0, inspected.Error + inspected.Output);
         using var counts = JsonDocument.Parse(inspected.Output);
         var tasks = counts.RootElement.GetProperty("Tasks").EnumerateObject().ToDictionary(value => value.Name, value => value.Value.GetInt32(), StringComparer.Ordinal);
         var targets = counts.RootElement.GetProperty("Targets").EnumerateObject().ToDictionary(value => value.Name, value => value.Value.GetInt32(), StringComparer.Ordinal);
         File.WriteAllText(Path.ChangeExtension(binlog, ".counts.json"), inspected.Output);
-        return new(result.ExitCode, result.Output + result.Error, tasks, targets, binlog);
+        return new(result.ExitCode, result.Output + result.Error, tasks, targets, binlog, counts.RootElement.Clone());
     }
 
     private async Task<ProcessResult> InvokeAsync(string project, string[] args)
@@ -177,7 +259,7 @@ public sealed class ProductionPackageFixture : IAsyncLifetime
         var id = Interlocked.Increment(ref invocation);
         File.WriteAllText(Path.Combine(Root, $"Command_{id:D4}.json"), JsonSerializer.Serialize(new { Project = project, Arguments = args, PackageCache = Cache }));
         var result = await RealProjectFixture.RunProcessAsync(Path.GetDirectoryName(project)!, args,
-            new Dictionary<string, string> { ["NUGET_PACKAGES"] = Cache });
+            new Dictionary<string, string> { ["NUGET_PACKAGES"] = Cache, ["MSBUILDTARGETOUTPUTLOGGING"] = "1", ["MSBUILDLOGTASKINPUTS"] = "1" });
         File.WriteAllText(Path.Combine(Root, $"Command_{id:D4}.log"), result.Output + result.Error);
         return result;
     }
@@ -195,7 +277,7 @@ public sealed class ProductionPackageFixture : IAsyncLifetime
 }
 
 internal sealed record PackageBuildResult(int ExitCode, string Log, IReadOnlyDictionary<string, int> Tasks,
-    IReadOnlyDictionary<string, int> Targets, string Binlog)
+    IReadOnlyDictionary<string, int> Targets, string Binlog, JsonElement Evidence)
 {
     public int Count(string name) => Tasks.GetValueOrDefault(name);
     public void Passed() => Assert.True(ExitCode == 0, Log);

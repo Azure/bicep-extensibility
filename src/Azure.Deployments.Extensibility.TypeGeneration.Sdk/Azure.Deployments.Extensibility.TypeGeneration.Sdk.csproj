@@ -26,6 +26,7 @@
     <InternalsVisibleTo Include="Azure.Deployments.Extensibility.TypeGeneration.Tool" />
     <InternalsVisibleTo Include="Bicep.TypeGeneration.Generator" />
     <InternalsVisibleTo Include="Bicep.TypeGeneration.MSBuild" />
+    <InternalsVisibleTo Include="BuildLogInspector" />
   </ItemGroup>
 
 </Project>

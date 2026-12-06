@@ -27,6 +27,7 @@ public sealed class TypeGenerationFrontend : ITypeGenerationFrontend
 
         var extraction = ExtractCore(compilation, input.Symbols, cancellationToken, sources);
         var diagnostics = input.Diagnostics.AddRange(extraction.Result.Diagnostics).ToBuilder();
+        // The standalone API retains its whole-compilation diagnostic policy, including unselected candidates.
         foreach (var candidate in extraction.Configurations)
         {
             diagnostics.AddRange(candidate.Diagnostics);
@@ -38,22 +39,22 @@ public sealed class TypeGenerationFrontend : ITypeGenerationFrontend
                 sources.SetRelated(diagnostic, extraction.Configurations.Select(other => other.SourceLocation));
             }
         }
-
         if (extraction.Result.Contribution is not { } contribution || HasErrors(diagnostics))
         {
             return CreateResult(null, diagnostics, sources);
         }
 
-        var model = new ExtensionTypeSemanticModel
+        var origin = new TypeGenerationContributionOrigin(compilation.AssemblyName ?? "<compilation>", null, null, null, null, null, sources.Snapshot());
+        var aggregate = TypeGenerationContributionAggregator.Aggregate(origin, [new(origin, contribution)], metadata, cancellationToken);
+        foreach (var group in aggregate.Diagnostics)
         {
-            Name = metadata.Name,
-            Version = metadata.Version,
-            IsSingleton = metadata.IsSingleton,
-            Configuration = contribution.ConfigurationCandidates.IsEmpty ? null : contribution.ConfigurationCandidates[0].Schema,
-            ResourceTypes = contribution.ResourceTypes,
-        };
-        diagnostics.AddRange(PhaseOneModelValidator.Validate(model, cancellationToken));
-        return CreateResult(model, diagnostics, sources);
+            if (!diagnostics.Any(diagnostic => ReferenceEquals(diagnostic, group.Diagnostic)))
+            {
+                diagnostics.Add(group.Diagnostic);
+            }
+            sources.SetRelated(group.Diagnostic, group.Related.Select(value => value.Location));
+        }
+        return CreateResult(aggregate.Model, diagnostics, sources);
     }
 
     internal TypeGenerationContributionResult ExtractContribution(

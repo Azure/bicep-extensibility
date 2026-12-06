@@ -13,19 +13,27 @@ public static class TypeGenerationModelValidator
     public static ImmutableArray<TypeGenDiagnostic> Validate(
         ExtensionTypeSemanticModel model,
         CancellationToken cancellationToken = default)
+        => ValidateWithContext(model, cancellationToken, null);
+
+    internal static ImmutableArray<TypeGenDiagnostic> ValidateWithContext(ExtensionTypeSemanticModel model,
+        CancellationToken cancellationToken, Action<TypeGenDiagnostic, TypeGenerationBackendDiagnosticContext>? capture)
     {
         ArgumentNullException.ThrowIfNull(model);
         cancellationToken.ThrowIfCancellationRequested();
-        return new ValidationContext(cancellationToken).Validate(model);
+        return new ValidationContext(cancellationToken, capture).Validate(model);
     }
 
     internal static ImmutableArray<TypeGenDiagnostic> ValidateProjected(
         TypeGenerationProjectedExtension model,
         CancellationToken cancellationToken = default)
+        => ValidateProjectedWithContext(model, cancellationToken, null);
+
+    internal static ImmutableArray<TypeGenDiagnostic> ValidateProjectedWithContext(TypeGenerationProjectedExtension model,
+        CancellationToken cancellationToken, Action<TypeGenDiagnostic, TypeGenerationBackendDiagnosticContext>? capture)
     {
         ArgumentNullException.ThrowIfNull(model);
         cancellationToken.ThrowIfCancellationRequested();
-        return new ValidationContext(cancellationToken).ValidateProjected(model);
+        return new ValidationContext(cancellationToken, capture).ValidateProjected(model);
     }
 
     internal static ImmutableArray<TypeGenDiagnostic> OrderDiagnostics(IEnumerable<TypeGenDiagnostic> diagnostics) =>
@@ -36,11 +44,14 @@ public static class TypeGenerationModelValidator
             .ThenBy(diagnostic => diagnostic.SourceLocation?.Length ?? -1)
             .ToImmutableArray();
 
-    private sealed class ValidationContext(CancellationToken cancellationToken)
+    private sealed class ValidationContext(CancellationToken cancellationToken,
+        Action<TypeGenDiagnostic, TypeGenerationBackendDiagnosticContext>? capture)
     {
         private readonly ImmutableArray<TypeGenDiagnostic>.Builder diagnostics = ImmutableArray.CreateBuilder<TypeGenDiagnostic>();
         private readonly HashSet<TypeDefinition> visited = new(ReferenceEqualityComparer.Instance);
-        private readonly Queue<(TypeDefinition? Type, SourceLocation? Location, string Context)> pending = new();
+        private readonly Dictionary<(string? Name, ImmutableArray<string> Versions, bool Configuration), HashSet<TypeDefinition>> visitedByOwner = new();
+        private readonly Queue<(TypeDefinition? Type, SourceLocation? Location, string Context, TypeGenerationBackendDiagnosticContext? Owner)> pending = new();
+        private TypeGenerationBackendDiagnosticContext? owner;
 
         public ImmutableArray<TypeGenDiagnostic> Validate(ExtensionTypeSemanticModel model)
         {
@@ -60,6 +71,7 @@ public static class TypeGenerationModelValidator
 
             if (model.Configuration is { } configuration)
             {
+                owner = new(null, [], true, "Configuration");
                 AddRoot(configuration, model.SourceLocation, "Extension configuration");
             }
 
@@ -83,6 +95,7 @@ public static class TypeGenerationModelValidator
                     }
 
                     var location = resource.SourceLocation ?? model.SourceLocation;
+                    owner = new(resource.Name, resource.ApiVersions, false, $"Resource '{resource.Name}'");
                     var validName = CheckName(resource.Name, TypeGenDiagnosticCodes.BackendInvalidResource, "Resource name", location);
                     var validVersions = ValidateVersions(resource, location);
                     if (validName && validVersions)
@@ -118,6 +131,7 @@ public static class TypeGenerationModelValidator
                     AddRoot(resource.Body, location, $"Resource '{resource.Name}' body");
                 }
 
+                owner = null;
                 ValidateRegistrations(registrations, model.SourceLocation);
             }
 
@@ -130,6 +144,7 @@ public static class TypeGenerationModelValidator
             CheckName(model.Version, TypeGenDiagnosticCodes.BackendInvalidMetadata, "Extension version", model.SourceLocation);
             if (model.Configuration is { } configuration)
             {
+                owner = new(null, [], true, "Configuration");
                 AddRoot(configuration, model.SourceLocation, "Extension configuration");
             }
 
@@ -140,6 +155,8 @@ public static class TypeGenerationModelValidator
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var location = resource.SourceLocation ?? model.SourceLocation;
+                owner = new(resource.Name, resource.ApiVersion is { } apiVersion ? [apiVersion] : [], false,
+                    resource.ApiVersion is null ? resource.Name : $"{resource.Name}@{resource.ApiVersion}");
                 CheckName(resource.Name, TypeGenDiagnosticCodes.BackendInvalidResource, "Resource name", location);
                 if (resource.ApiVersion is not null)
                 {
@@ -181,6 +198,7 @@ public static class TypeGenerationModelValidator
                 {
                     foreach (var resource in group)
                     {
+                        owner = new(resource.Name, resource.ApiVersion is { } version ? [version] : [], false, resource.Name);
                         Error(TypeGenDiagnosticCodes.BackendConflictingResources,
                             $"Resource '{group.Key}' mixes versioned and unversioned definitions.", resource.SourceLocation ?? model.SourceLocation);
                     }
@@ -195,6 +213,7 @@ public static class TypeGenerationModelValidator
             while (pending.TryDequeue(out var item))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                owner = item.Owner;
                 if (item.Type is null)
                 {
                     Error(TypeGenDiagnosticCodes.BackendInvalidGraph,
@@ -202,7 +221,17 @@ public static class TypeGenerationModelValidator
                     continue;
                 }
 
-                if (!visited.Add(item.Type))
+                var seen = visited;
+                if (capture is not null && owner is not null)
+                {
+                    var key = (owner.ResourceName, owner.Versions, owner.Configuration);
+                    if (!visitedByOwner.TryGetValue(key, out seen))
+                    {
+                        seen = new(ReferenceEqualityComparer.Instance);
+                        visitedByOwner.Add(key, seen);
+                    }
+                }
+                if (!seen.Add(item.Type))
                 {
                     continue;
                 }
@@ -251,8 +280,11 @@ public static class TypeGenerationModelValidator
         private void ValidateRegistrations(List<ResourceTypeDefinition> registrations, SourceLocation? modelLocation)
             => TypeGenerationRegistrationValidator.Validate(registrations,
                 resource => resource.Name, resource => resource.ApiVersions,
-                (resource, message, _) => Error(TypeGenDiagnosticCodes.BackendConflictingResources,
-                    message, resource.SourceLocation ?? modelLocation), cancellationToken);
+                (resource, message, _) =>
+                {
+                    owner = new(resource.Name, resource.ApiVersions, false, resource.Name);
+                    Error(TypeGenDiagnosticCodes.BackendConflictingResources, message, resource.SourceLocation ?? modelLocation);
+                }, cancellationToken);
 
         private void AddRoot(TypeDefinition? type, SourceLocation? location, string context)
         {
@@ -263,7 +295,7 @@ public static class TypeGenerationModelValidator
 
             if (type is not null)
             {
-                pending.Enqueue((type, location, context));
+                pending.Enqueue((type, location, context, owner));
             }
         }
 
@@ -290,7 +322,7 @@ public static class TypeGenerationModelValidator
                     break;
                 case ArrayTypeDefinition array:
                     ValidateLengths(array.MinLength, array.MaxLength, location, context);
-                    pending.Enqueue((array.ItemType, location, "Array item"));
+                    pending.Enqueue((array.ItemType, location, "Array item", owner is null ? null : owner with { Path = owner.Path + "[]" }));
                     break;
                 case ObjectTypeDefinition obj:
                     ValidateObject(obj, location);
@@ -354,13 +386,13 @@ public static class TypeGenerationModelValidator
                         }
                     }
 
-                    pending.Enqueue((property.Type, propertyLocation, context));
+                    pending.Enqueue((property.Type, propertyLocation, context, owner is null ? null : owner with { Path = owner.Path + "." + property.Name }));
                 }
             }
 
             if (obj.AdditionalProperties is { } additional)
             {
-                pending.Enqueue((additional, location, $"Object '{obj.Name}' additional properties"));
+                pending.Enqueue((additional, location, $"Object '{obj.Name}' additional properties", owner is null ? null : owner with { Path = owner.Path + "[*]" }));
             }
         }
 
@@ -383,7 +415,7 @@ public static class TypeGenerationModelValidator
 
                 var elementLocation = element.SourceLocation ?? location;
                 ValidateAvailability(element.Availability, elementLocation, "Union element");
-                pending.Enqueue((element.Type, elementLocation, "Union element"));
+                pending.Enqueue((element.Type, elementLocation, "Union element", owner));
             }
         }
 
@@ -421,7 +453,9 @@ public static class TypeGenerationModelValidator
         private void Error(string code, string message, SourceLocation? location)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            diagnostics.Add(new(code, TypeGenDiagnosticSeverity.Error, message, location));
+            var diagnostic = new TypeGenDiagnostic(code, TypeGenDiagnosticSeverity.Error, message, location);
+            diagnostics.Add(diagnostic);
+            if (owner is not null) { capture?.Invoke(diagnostic, owner); }
         }
     }
 }

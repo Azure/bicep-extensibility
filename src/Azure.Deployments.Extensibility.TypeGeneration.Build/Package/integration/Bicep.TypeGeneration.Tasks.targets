@@ -9,6 +9,13 @@
   <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationPrepareCompilation" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
   <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationVerifyContribution" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
   <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationCompleteProjectBuild" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationValidateLocalArtifact" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationGeneratePackage" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationCaptureDirectReferences" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationCaptureReferenceRequests" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationSelectDirectReferences" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationValidateChildResponse" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationCombineArtifacts" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
   <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationValidateOuterBuildPlans" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
   <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationCleanArtifacts" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
   <Target Name="ValidateBicepTypeGenerationHost">

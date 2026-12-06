@@ -13,6 +13,15 @@ The SDK project, assembly, and package name is `Azure.Deployments.Extensibility.
 Public namespaces remain `Azure.Deployments.Extensibility.TypeGeneration` and its subnamespaces.
 The SDK does not depend on the Tool, MSBuild, or Roslyn Workspaces.
 
+The same SDK package targets `net10.0` and `netstandard2.0`. Both include authoring
+attributes, semantic analysis, diagnostics and the contribution codec. Backend
+generation and publication I/O are available only on `net10.0`.
+For generation during normal compilation, use the separate
+[Build Package](../Azure.Deployments.Extensibility.TypeGeneration.Build/README.md).
+Its generator captures each project's own contribution; its root task validates
+the selected original artifacts and aggregates them before calling this backend.
+It does not change the standalone frontend's root-only registration rules.
+
 For a complete runnable example, see the
 [Contoso authoring sample](../../sample/Azure.Deployments.Extensibility.TypeGeneration.Sample/README.md).
 It includes nested collections, a map, an enum, nullable properties, a recursive type,
@@ -213,6 +222,31 @@ message tied to their first resource; each distinct use is reported in its own c
 The standalone result retains provenance internally through backend reporting. Neither this
 sidecar nor build identity is written into the final type package. Manifest encoding and the
 production generator use separate internal components.
+
+### Internal root semantic composition
+
+The internal contribution aggregator accepts ordinary ETSM contributions and
+explicit origins, without files, MSBuild items or Roslyn compilations. It preserves
+each resource definition and its API-version sequence, reports logical conflict
+groups, and selects configuration only from the explicit root. Dependency
+configurations are ignored with warnings. Multiple root candidates produce one
+cardinality conflict instead of replaying an arbitrarily selected candidate.
+
+The standalone frontend reuses the assembler for complete-model construction. Its
+existing whole-compilation diagnostic policy remains intact, including diagnostics
+from unselected local candidates on failure. Formal aggregation replays only the
+selected root candidate's deferred diagnostics. These host reporting differences
+do not change which models are accepted.
+
+An invocation-local sidecar retains producer and source associations. Internal
+backend diagnostic callbacks retain resource/version and finite semantic-path
+context without changing the existing frontend/backend entry signatures or
+serializing provenance into the final package.
+
+The net10.0 SDK also supplies the shared atomic file publisher and an independent
+existing-archive reader. The latter validates gzip framing/checksum, bounded tar
+contents and the canonical JSON graph, allowing valid alternative gzip encodings.
+Formal ownership receipts and the two-commit policy belong to the Build host.
 
 ### Internal contribution manifest codec
 

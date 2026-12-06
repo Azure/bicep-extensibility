@@ -17,8 +17,12 @@ internal static class TypeGenerationLowerer
     public static TypeGenerationLoweringResult Lower(
         TypeGenerationProjectedExtension model,
         CancellationToken cancellationToken = default)
+        => LowerWithContext(model, cancellationToken, null);
+
+    internal static TypeGenerationLoweringResult LowerWithContext(TypeGenerationProjectedExtension model,
+        CancellationToken cancellationToken, Action<TypeGenDiagnostic, TypeGenerationBackendDiagnosticContext>? capture)
     {
-        var diagnostics = TypeGenerationModelValidator.ValidateProjected(model, cancellationToken).ToBuilder();
+        var diagnostics = TypeGenerationModelValidator.ValidateProjectedWithContext(model, cancellationToken, capture).ToBuilder();
         cancellationToken.ThrowIfCancellationRequested();
         if (diagnostics.Any(diagnostic => diagnostic.Severity == TypeGenDiagnosticSeverity.Error))
         {
@@ -33,9 +37,11 @@ internal static class TypeGenerationLowerer
             foreach (var item in group)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                diagnostics.Add(new(TypeGenDiagnosticCodes.BackendResourceIdentityCollision, TypeGenDiagnosticSeverity.Error,
+                var diagnostic = new TypeGenDiagnostic(TypeGenDiagnosticCodes.BackendResourceIdentityCollision, TypeGenDiagnosticSeverity.Error,
                     $"More than one projected resource encodes to public resource key '{group.Key}'.",
-                    item.Resource.SourceLocation ?? model.SourceLocation));
+                    item.Resource.SourceLocation ?? model.SourceLocation);
+                diagnostics.Add(diagnostic);
+                capture?.Invoke(diagnostic, new(item.Resource.Name, item.Resource.ApiVersion is { } version ? [version] : [], false, group.Key));
             }
         }
 

@@ -13,8 +13,12 @@ internal static class TypeGenerationProjectionService
     public static TypeGenerationProjectionResult Project(
         ExtensionTypeSemanticModel model,
         CancellationToken cancellationToken = default)
+        => ProjectWithContext(model, cancellationToken, null);
+
+    internal static TypeGenerationProjectionResult ProjectWithContext(ExtensionTypeSemanticModel model,
+        CancellationToken cancellationToken, Action<TypeGenDiagnostic, TypeGenerationBackendDiagnosticContext>? capture)
     {
-        var diagnostics = TypeGenerationModelValidator.Validate(model, cancellationToken);
+        var diagnostics = TypeGenerationModelValidator.ValidateWithContext(model, cancellationToken, capture);
         cancellationToken.ThrowIfCancellationRequested();
         if (diagnostics.Any(diagnostic => diagnostic.Severity == TypeGenDiagnosticSeverity.Error))
         {

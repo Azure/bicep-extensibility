@@ -6,6 +6,7 @@ using Azure.Deployments.Extensibility.TypeGeneration.IO;
 using Azure.Deployments.Extensibility.TypeGeneration.Manifest;
 using Bicep.TypeGeneration.MSBuild.Artifacts;
 using Bicep.TypeGeneration.MSBuild.Production;
+using Bicep.TypeGeneration.MSBuild.Publication;
 using Microsoft.Build.Framework;
 
 namespace Bicep.TypeGeneration.MSBuild.Tasks;
@@ -38,7 +39,8 @@ public abstract class ProductionTask : Microsoft.Build.Utilities.Task, ICancelab
             or TypeGenerationPathException or IOException or UnauthorizedAccessException or ArgumentException)
         {
             ClearOutputs();
-            var code = error is TypeGenerationManifestException ? TypeGenDiagnosticCodes.InvalidManifest :
+            var code = error is PackageOwnershipException ? TypeGenDiagnosticCodes.PackageOwnership :
+                error is TypeGenerationManifestException ? TypeGenDiagnosticCodes.InvalidManifest :
                 error is ContributionArtifactException ? TypeGenDiagnosticCodes.InvalidContributionArtifact : TypeGenDiagnosticCodes.InvalidBuildConfiguration;
             Log.LogError(null, code, null, ProjectPath, 0, 0, 0, 0, error.Message);
             return false;

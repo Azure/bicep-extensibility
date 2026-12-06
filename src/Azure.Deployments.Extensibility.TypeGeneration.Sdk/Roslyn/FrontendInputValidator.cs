@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using Azure.Deployments.Extensibility.TypeGeneration.Attributes;
 using Azure.Deployments.Extensibility.TypeGeneration.Diagnostics;
+using Azure.Deployments.Extensibility.TypeGeneration.Semantics;
 using Microsoft.CodeAnalysis;
 
 namespace Azure.Deployments.Extensibility.TypeGeneration.Roslyn;
@@ -25,15 +26,7 @@ internal static class FrontendInputValidator
 
         cancellationToken.ThrowIfCancellationRequested();
         var diagnostics = ImmutableArray.CreateBuilder<TypeGenDiagnostic>();
-        if (string.IsNullOrWhiteSpace(metadata.Name))
-        {
-            diagnostics.Add(new(TypeGenDiagnosticCodes.InvalidExtensionName, TypeGenDiagnosticSeverity.Error, "The extension name is required.", null));
-        }
-
-        if (string.IsNullOrWhiteSpace(metadata.Version))
-        {
-            diagnostics.Add(new(TypeGenDiagnosticCodes.InvalidExtensionVersion, TypeGenDiagnosticSeverity.Error, "The extension version is required.", null));
-        }
+        diagnostics.AddRange(TypeGenerationExtensionMetadataValidator.Validate(metadata));
 
         var compilerDiagnostics = compilation.GetDiagnostics(cancellationToken).Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error or DiagnosticSeverity.Warning).OrderBy(diagnostic => diagnostic.Location.SourceTree?.FilePath ?? string.Empty, StringComparer.Ordinal).ThenBy(diagnostic => diagnostic.Location.SourceSpan.Start).ThenBy(diagnostic => diagnostic.Id, StringComparer.Ordinal).ThenBy(diagnostic => diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparer.Ordinal).ToArray();
         foreach (var diagnostic in compilerDiagnostics)

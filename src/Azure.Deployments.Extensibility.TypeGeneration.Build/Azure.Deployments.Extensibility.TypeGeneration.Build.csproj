@@ -20,6 +20,7 @@
                       ReferenceOutputAssembly="false" PrivateAssets="all" />
     <Reference Include="Microsoft.Build.Framework" HintPath="$(MSBuildBinPath)\Microsoft.Build.Framework.dll" Private="false" />
     <Reference Include="Microsoft.Build.Utilities.Core" HintPath="$(MSBuildBinPath)\Microsoft.Build.Utilities.Core.dll" Private="false" />
+    <Reference Include="Microsoft.Build" HintPath="$(MSBuildBinPath)\Microsoft.Build.dll" Private="false" />
     <InternalsVisibleTo Include="Azure.Deployments.Extensibility.TypeGeneration.Tests" />
     <InternalsVisibleTo Include="BuildLogInspector" />
   </ItemGroup>

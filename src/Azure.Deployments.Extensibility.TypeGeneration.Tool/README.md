@@ -6,8 +6,12 @@ It evaluates a C# project, obtains a Roslyn compilation and calls the SDK. It ca
 ETSM as a readable tree or generate and safely publish a type archive. It does not implement
 a second type analyzer.
 
-The solution groups `.Sdk`, `.Tool`, and `.Tests` under `TypeGeneration`.
-Only this tool depends on MSBuild and Roslyn Workspaces.
+The solution groups `.Sdk`, `.Tool`, `.Generator`, `.Build`, and `.Tests` under
+`TypeGeneration`. Only this tool owns Roslyn Workspaces project loading. The
+[Build Package](../Azure.Deployments.Extensibility.TypeGeneration.Build/README.md)
+uses MSBuild task APIs and the normal compiler instead; it does not open a second
+workspace. The portable generator targets `netstandard2.0`; the Tool and tasks
+run on `net10.0`.
 
 ## Run from the repository
 
@@ -80,7 +84,10 @@ The demo checks retained bytes and timestamps after an expected failed generatio
 mistake an existing output file for success. Build automation should likewise use the exit code
 and diagnostics, not file existence alone. TGH1014 is an explicit post-publication summary failure.
 An identical valid package intentionally retains its timestamp. Automatic MSBuild integration
-and global-tool installation are not delivered by this command.
+and global-tool installation are not delivered by this command. Automatic Build integration
+is a separate opt-in package. It can merge project-reference registrations and has its own
+current-build completion, ownership receipt and Clean contract. The standalone command
+retains root-only source discovery and its existing explicit-output publication behavior.
 
 ## Project settings
 
@@ -205,11 +212,17 @@ From the repository root:
 dotnet test 'src\Azure.Deployments.Extensibility.TypeGeneration.Tests\Azure.Deployments.Extensibility.TypeGeneration.Tests.csproj' --filter 'Category=Unit|Category=Integration'
 ```
 
-Integration tests create isolated real projects using the shared Contoso authoring fixture,
+The standalone integration tests create isolated real projects using the shared Contoso authoring fixture,
 restore them, and compare the result with the independently constructed typed ETSM. They do
 not build the projects being inspected. A throwing module initializer and absence-of-DLL checks
 guard against accidentally depending on their runtime output. Tests clean up their own
 temporary project directories.
+
+Fixture subprocesses disable MSBuild node reuse only in their own environment.
+Reused nodes can retain redirected output handles after the initiating process exits.
+The fixture's deadline covers both process exit and stdout/stderr draining; an
+unfinished read fails explicitly instead of hanging or returning truncated success.
+This does not disable test-class parallelism or shut down shared build services.
 
 Source-generator compatibility additionally builds a separate control copy whose handwritten
 code references generated members. Disabling generation makes that control fail compilation;

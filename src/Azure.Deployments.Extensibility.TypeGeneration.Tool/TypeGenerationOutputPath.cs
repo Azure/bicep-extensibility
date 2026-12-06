@@ -25,7 +25,7 @@ internal static class TypeGenerationOutputPath
         catch (TypeGenerationPathException error) { throw Adapt(error); }
     }
 
-    private static ToolException Adapt(TypeGenerationPathException error) => error.Failure switch
+    internal static ToolException Adapt(TypeGenerationPathException error) => error.Failure switch
     {
         TypeGenerationPathFailure.InvalidInput => new("TGH1002", error.Message, error.InnerException),
         TypeGenerationPathFailure.InvalidOutput => new("TGH1011", error.Message, error.InnerException, exitCode: 2),

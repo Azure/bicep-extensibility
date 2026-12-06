@@ -2,8 +2,11 @@
 // Licensed under the MIT License.
 
 using System.Text.RegularExpressions;
+using System.Collections.Immutable;
 using Azure.Deployments.Extensibility.TypeGeneration.Manifest;
 using Bicep.TypeGeneration.MSBuild.Production;
+using Bicep.TypeGeneration.MSBuild.Artifacts;
+using Bicep.TypeGeneration.MSBuild.Publication;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
@@ -32,18 +35,7 @@ public sealed class BicepTypeGenerationCompleteProjectBuild : ProductionTask
         ValidateCurrent(plan);
         ProductionPaths.Check(plan == OutputPlan.FromItem(CurrentPlan), "The output plan changed after local production.");
         var item = VerifiedArtifact[0];
-        ProductionPaths.Check(ProductionPaths.Comparer.Equals(item.ItemSpec, plan.CarrierPath) &&
-            ProductionPaths.Comparer.Equals(item.GetMetadata("CarrierPath"), plan.CarrierPath) &&
-            ProductionPaths.Comparer.Equals(item.GetMetadata("ImplementationAssemblyPath"), plan.ImplementationAssemblyPath) &&
-            ProductionPaths.Comparer.Equals(item.GetMetadata("ProjectPath"), plan.Context.ProjectPath) &&
-            item.GetMetadata("BuildVariantKey") == plan.Context.BuildVariantKey &&
-            item.GetMetadata("TargetFramework") == plan.Context.TargetFramework &&
-            item.GetMetadata("ProducerVersion") == ReleaseInformation.Version && item.GetMetadata("ProtocolVersion") == "1",
-            "The verified descriptor does not match the current producer.");
-        ProductionPaths.Check(File.Exists(plan.CarrierPath) && File.Exists(plan.ImplementationAssemblyPath) &&
-            File.Exists(plan.ProducerContextPath) && !File.Exists(plan.PendingMarkerPath), "The local producer is incomplete.");
-        TypeGenerationManifestChecks.Digest(item.GetMetadata("ManifestContentHash"), "/descriptor/manifestContentHash");
-        ProductionPaths.Check(Guid.TryParseExact(item.GetMetadata("AssemblyMvid"), "D", out var mvid) && mvid != Guid.Empty, "The descriptor MVID is invalid.");
+        _ = LocalArtifactState.Validate(item, ProjectBuildInstanceKey.From(plan.Context), plan);
         Cancellation.ThrowIfCancellationRequested();
         LocalArtifact = new TaskItem(item);
     }
@@ -96,17 +88,36 @@ public sealed class BicepTypeGenerationCleanArtifacts : PlanningTask
 {
     public ITaskItem[] CompileItems { get; set; } = [];
     public ITaskItem[] ReservedPaths { get; set; } = [];
+    public ITaskItem[] NoneItems { get; set; } = [];
+    public string DefaultItemsProjectPath { get; set; } = "";
 
     protected override void Run()
     {
         var plan = Resolve();
         plan.ValidateInputs(CompileItems, rejectGeneratedSources: true);
-        plan.ValidateInputs(ReservedPaths, rejectGeneratedSources: false);
-        if (plan.GeneratePackage && !ProductionPaths.Comparer.Equals(plan.PackagePath, plan.DefaultPackagePath) && File.Exists(plan.PackagePath))
+        var protectedInputs = plan.GetProtectedInputs(ReservedPaths, NoneItems, DefaultItemsProjectPath).ToArray();
+        plan.ValidateInputs(protectedInputs, rejectGeneratedSources: false);
+        var directory = Path.GetDirectoryName(plan.Context.ProjectPath)!;
+        var protectedPaths = CompileItems.Concat(protectedInputs).Where(item => !string.IsNullOrWhiteSpace(item.ItemSpec))
+            .Select(item => ProductionPaths.File(item.ItemSpec, directory))
+            .Concat([plan.CarrierPath, plan.ImplementationAssemblyPath, plan.ProducerContextPath, plan.PendingMarkerPath])
+            .Distinct(ProductionPaths.Comparer).ToImmutableArray();
+        ProductionPaths.Check(BuildEngine is IBuildEngine8, "Type Generation cleanup reporting requires the supported MSBuild warning-policy API.");
+        var warnings = PackageOwnership.Clean(new(plan.Context.ProjectPath, plan.Context.TargetFramework, plan.IntermediateDirectory),
+            plan.GeneratePackage ? plan.PackagePath : null, protectedPaths, Cancellation);
+        foreach (var warning in warnings)
         {
-            throw new BuildConfigurationException($"Cannot establish ownership of non-default package '{plan.PackagePath}'. This producer-only stage does not implement receipt-based publication or cleanup.");
+            if (((IBuildEngine8)BuildEngine).ShouldTreatWarningAsError(warning.Code))
+            {
+                Log.LogError(null, warning.Code, null, ProjectPath, 0, 0, 0, 0, warning.Message);
+            }
+            else
+            {
+                Log.LogWarning(null, warning.Code, null, ProjectPath, 0, 0, 0, 0, warning.Message);
+            }
         }
-        var files = new List<string> { plan.CarrierPath, plan.ProducerContextPath, plan.PendingMarkerPath, plan.DefaultPackagePath };
+        if (Log.HasLoggedErrors) { return; }
+        var files = new List<string> { plan.CarrierPath, plan.ProducerContextPath, plan.PendingMarkerPath };
         if (Directory.Exists(plan.StateDirectory))
         {
             files.AddRange(Directory.EnumerateFiles(plan.StateDirectory, "producer-context.*.tmp")

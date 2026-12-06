@@ -47,6 +47,8 @@ public static class TypeGenDiagnosticCodes
 
     public const string InvalidSemanticModel = "TG1601";
 
+    public const string IgnoredDependencyConfiguration = "TG1602";
+
     public const string BackendInvalidMetadata = "TG2001";
 
     public const string BackendInvalidResource = "TG2002";
@@ -96,4 +98,10 @@ public static class TypeGenDiagnosticCodes
     public const string InvalidContributionArtifact = "TG3102";
 
     public const string GeneratorFailure = "TG3103";
+
+    public const string InvalidArtifactSelection = "TG3201";
+
+    public const string PackageOwnership = "TG3202";
+
+    public const string PackagePublication = "TG3203";
 }

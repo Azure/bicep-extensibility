@@ -23,6 +23,8 @@ public sealed class BicepTypeGenerationPrepareCompilation : ProductionTask
     public ITaskItem[] AnalyzerConfigFiles { get; set; } = [];
     [Required] public string GeneratedAnalyzerConfigPath { get; set; } = "";
     public ITaskItem[] ReservedPaths { get; set; } = [];
+    public ITaskItem[] NoneItems { get; set; } = [];
+    public string DefaultItemsProjectPath { get; set; } = "";
     public string DesignTimeBuild { get; set; } = "";
     public string BuildingProject { get; set; } = "";
     public string SkipCompilerExecution { get; set; } = "";
@@ -61,7 +63,7 @@ public sealed class BicepTypeGenerationPrepareCompilation : ProductionTask
         ProductionPaths.Check(stamp.AsSpan().SequenceEqual(plan.StampBytes()), "The expected producer stamp is not the current canonical stamp.");
         ValidateAnalyzerConfig(plan);
         plan.ValidateInputs(CompileItems, rejectGeneratedSources: true);
-        plan.ValidateInputs(ReservedPaths, rejectGeneratedSources: false);
+        plan.ValidateInputs(plan.GetProtectedInputs(ReservedPaths, NoneItems, DefaultItemsProjectPath), rejectGeneratedSources: false);
         var recovery = CompilationState.Prepare(plan, stamp, Cancellation, Checkpoint);
         if (recovery is not null) { Log.LogMessage(MessageImportance.Normal, "Type Generation invalidated its carrier for {0}: {1}.", plan.Context.TargetFramework, recovery); }
     }

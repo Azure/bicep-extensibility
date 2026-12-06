@@ -1,6 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.Diagnostics;
+using System.Reflection;
 using System.Xml.Linq;
 using Azure.Deployments.Extensibility.TypeGeneration.Backend;
 using Azure.Deployments.Extensibility.TypeGeneration.Diagnostics;
@@ -15,6 +17,11 @@ namespace Azure.Deployments.Extensibility.TypeGeneration.Tests.Integration;
 [Trait("Category", "Integration")]
 public class HostCommandTests(ITestOutputHelper output)
 {
+    private static string ProcessProbePath => Path.Combine(RealProjectFixture.RepositoryRoot, "src",
+        "Azure.Deployments.Extensibility.TypeGeneration.Tests", "Fixtures", "BuildPackage", "BuildLogInspector",
+        "bin", typeof(HostCommandTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration,
+        "net10.0", "BuildLogInspector.dll");
+
     private const string ConfigurationProperties = """
         <BicepExtensionName>$(Configuration)Name</BicepExtensionName>
         <BicepExtensionVersion>$(Configuration)-version</BicepExtensionVersion>
@@ -187,5 +194,63 @@ public class HostCommandTests(ITestOutputHelper output)
         Assert.Empty(Directory.GetFiles(root.DirectoryPath, "*.dll", SearchOption.AllDirectories));
         Assert.Empty(Directory.GetFiles(dependency.DirectoryPath, "*.dll", SearchOption.AllDirectories));
         Assert.Empty(Directory.GetFiles(dependency.DirectoryPath, "Repository.generated.cs", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task ProcessRunner_DrainsBothStreamsWithoutTruncation()
+    {
+        using var fixture = await RealProjectFixture.CreateAsync(restore: false);
+        var result = await RealProjectFixture.RunProcessAsync(fixture.DirectoryPath, [ProcessProbePath, "process-output"]);
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(new string('o', 131072), result.Output);
+        Assert.Equal(new string('e', 131072), result.Error);
+    }
+
+    [Fact(Timeout = 30000)]
+    public async Task ProcessRunner_DeadlineIncludesInheritedOutputAfterParentExits()
+    {
+        using var fixture = await RealProjectFixture.CreateAsync(restore: false);
+        var release = Path.Combine(fixture.DirectoryPath, "release");
+        var pidFile = Path.Combine(fixture.DirectoryPath, "child.pid");
+        using var fallback = new CancellationTokenSource();
+        var releaseTask = ReleaseEventuallyAsync();
+        Process? child = null;
+        try
+        {
+            var elapsed = Stopwatch.StartNew();
+            var run = RealProjectFixture.RunProcessAsync(fixture.DirectoryPath,
+                [ProcessProbePath, "process-inherited-output", fixture.DirectoryPath], timeout: TimeSpan.FromSeconds(5));
+            while (!File.Exists(pidFile) && !run.IsCompleted) { await Task.Delay(25); }
+            if (!File.Exists(pidFile)) { await run; }
+            child = Process.GetProcessById(int.Parse(File.ReadAllText(pidFile), System.Globalization.CultureInfo.InvariantCulture));
+            // Keep the handle open before release so exit-code lookup cannot race process teardown.
+            _ = child.SafeHandle;
+            var failure = await Assert.ThrowsAsync<TimeoutException>(() => run);
+            Assert.Contains("draining stdout/stderr after exit 0", failure.Message, StringComparison.Ordinal);
+            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(12), $"Output timeout did not return promptly: {elapsed.Elapsed}.");
+            Assert.False(child.HasExited);
+        }
+        finally
+        {
+            File.WriteAllText(release, "release");
+            fallback.Cancel();
+            try { await releaseTask; }
+            catch (OperationCanceledException) when (fallback.IsCancellationRequested) { }
+            if (child is not null)
+            {
+                using (child)
+                using (var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+                {
+                    await child.WaitForExitAsync(cleanup.Token);
+                    Assert.Equal(0, child.ExitCode);
+                }
+            }
+        }
+
+        async Task ReleaseEventuallyAsync()
+        {
+            await Task.Delay(TimeSpan.FromSeconds(15), fallback.Token);
+            File.WriteAllText(release, "release");
+        }
     }
 }

@@ -147,7 +147,7 @@ internal sealed class RealProjectFixture : IDisposable
         RunProcessAsync(DirectoryPath, [ToolAssemblyPath, .. args]);
 
     public static async Task<ProcessResult> RunProcessAsync(string workingDirectory, string[] args,
-        IReadOnlyDictionary<string, string>? environment = null)
+        IReadOnlyDictionary<string, string>? environment = null, TimeSpan? timeout = null)
     {
         using var process = new Process
         {
@@ -163,19 +163,30 @@ internal sealed class RealProjectFixture : IDisposable
         {
             process.StartInfo.ArgumentList.Add(arg);
         }
+        // Reused MSBuild nodes can retain redirected output handles after their parent exits.
+        process.StartInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         if (environment is not null)
         {
             foreach (var pair in environment) { process.StartInfo.Environment[pair.Key] = pair.Value; }
         }
 
+        using var deadline = new CancellationTokenSource(timeout ?? TimeSpan.FromMinutes(3));
         process.Start();
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var output = process.StandardOutput.ReadToEndAsync(deadline.Token);
+        var error = process.StandardError.ReadToEndAsync(deadline.Token);
         try
         {
-            await process.WaitForExitAsync(timeout.Token);
+            await process.WaitForExitAsync(deadline.Token);
+            await Task.WhenAll(output, error).WaitAsync(deadline.Token);
             return new(process.ExitCode, await output, await error);
+        }
+        catch (OperationCanceledException exception) when (deadline.IsCancellationRequested)
+        {
+            var phase = process.HasExited
+                ? $"draining stdout/stderr after exit {process.ExitCode}"
+                : "waiting for process exit";
+            throw new TimeoutException(
+                $"Timed out {phase}: dotnet {string.Join(" ", args)} (working directory: {workingDirectory}).", exception);
         }
         finally
         {
