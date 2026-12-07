@@ -255,5 +255,11 @@ Custom Build output paths have receipt-based ownership rules; Clean must not ado
 or delete an unrelated file. See the
 [Build README](../../src/Azure.Deployments.Extensibility.TypeGeneration.Build/README.md)
 for multi-target output isolation, supported hosts, publication and Rebuild rules.
-Current positive Build evidence is Windows/NTFS with SDK 10.0.404. IDE and Unix
-validation are deferred, not claimed as passing. Neither path deploys an extension.
+Current positive Build evidence is Windows/NTFS with SDK 10.0.404. Actual VS2026
+18.11.4 Build Solution also passes for single roots, shared-dependency graphs and
+multi-target projects. Actual VS Clean/Rebuild has been checked on a ten-project
+solution, including separate packages and ownership receipts for both targets.
+Invalid or skipped contributors fail without reporting an old package as success.
+See the Build README above for the tested scope. Unlisted IDE modes remain
+unverified. Unix validation is explicitly out of scope, not deferred work.
+Neither path deploys an extension.

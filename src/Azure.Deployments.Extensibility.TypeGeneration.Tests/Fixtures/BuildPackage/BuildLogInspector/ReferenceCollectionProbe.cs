@@ -22,8 +22,8 @@ internal static class ReferenceCollectionProbe
         TaskItem[] Capture(ITaskItem[] ready, ITaskItem[]? missing = null, ITaskItem[]? configured = null,
             string build = "true", string ide = "", string continueOnError = "") =>
             ProjectReferenceRequests.Capture(marked, ready, missing ?? [], configured ?? marked, ";RemoveCommon", build, ide, continueOnError, default);
-        TaskItem[] Select(ITaskItem[] requests, string build = "true", string ide = "", string continueOnError = "") =>
-            ProjectReferenceRequests.Select(root, marked, requests, build, ide, continueOnError, default);
+        TaskItem[] Select(ITaskItem[] requests, string build = "true", string ide = "", string continueOnError = "", bool supportsIde = false) =>
+            ProjectReferenceRequests.Select(root, marked, requests, build, ide, continueOnError, supportsIde, default);
         TaskItem[] Validate(ITaskItem[] refs, params ManifestArtifactDescriptor[] values) =>
             ContributionCollection.ValidateChild(root, refs, values.Select(ManifestArtifactDescriptorItemCodec.Encode).ToArray(), "1.0.0", default);
         switch (scenario)
@@ -86,6 +86,19 @@ internal static class ReferenceCollectionProbe
                     Reject(() => Select(Capture([item])), field == "Targets" ? "unsupported targets" : "BuildReference");
                 }
                 break;
+            case "visual-studio":
+                var ideRequests = Capture(marked, ide: "true");
+                Check(Select(ideRequests, ide: "TRUE", supportsIde: true).Length == 1, "Supported IDE request was rejected.");
+                Reject(() => Select(ideRequests, ide: "true"), "normal dependency Build");
+                Reject(() => Select(ideRequests, supportsIde: true), "changed IDE scheduling mode");
+                Reject(() => Select(Capture(marked), ide: "true", supportsIde: true), "changed IDE scheduling mode");
+                Reject(() => Select(Capture(marked, build: "false", ide: "true"), ide: "true", supportsIde: true), "normal dependency Build");
+                Reject(() => Select(ideRequests, build: "false", ide: "true", supportsIde: true), "normal dependency Build");
+                Reject(() => Select(ideRequests, ide: "true", continueOnError: "WarnAndContinue", supportsIde: true), "normal dependency Build");
+                Reject(() => Select(Capture(marked, ide: "invalid"), ide: "invalid", supportsIde: true), "normal dependency Build");
+                var skipped = LiteralTaskItem.WithMetadata(marked[0], new Dictionary<string, string> { ["BuildReference"] = "false" });
+                Reject(() => Select(Capture([skipped], ide: "true"), ide: "true", supportsIde: true), "BuildReference");
+                break;
             case "responses":
                 Reject(() => Validate([]), "exactly one");
                 Reject(() => Validate([reference, reference], dependency), "exactly one");
@@ -137,7 +150,7 @@ internal static class ReferenceCollectionProbe
                 var cancelled = new CancellationToken(canceled: true);
                 Cancelled(() => ProjectReferenceRequests.Mark([reference], cancelled));
                 Cancelled(() => ProjectReferenceRequests.Capture(marked, marked, [], marked, "", "true", "", "", cancelled));
-                Cancelled(() => ProjectReferenceRequests.Select(root, marked, Capture(marked), "true", "", "", cancelled));
+                Cancelled(() => ProjectReferenceRequests.Select(root, marked, Capture(marked), "true", "", "", false, cancelled));
                 Cancelled(() => ContributionCollection.Combine(ManifestArtifactDescriptorItemCodec.Encode(local), [], "1.0.0", cancelled));
                 break;
             default: throw new ArgumentException("Unknown collection probe: " + scenario);

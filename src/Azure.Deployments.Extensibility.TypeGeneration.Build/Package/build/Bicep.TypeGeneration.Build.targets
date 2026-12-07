@@ -143,6 +143,7 @@
         DirectSnapshot="@(_BicepTypeGenerationDirectSnapshot)" RequestSnapshot="@(_BicepTypeGenerationReferenceRequests)"
         CaptureCompleted="$(_BicepTypeGenerationDirectCaptureCompleted)" RequestsCaptured="$(_BicepTypeGenerationRequestsCaptured)"
         BuildProjectReferences="$(BuildProjectReferences)" BuildingInsideVisualStudio="$(BuildingInsideVisualStudio)"
+        SupportsVisualStudioBuild="$(_BicepTypeGenerationSupportsVisualStudioBuild)"
         ReferenceContinueOnError="$(ContinueOnError)">
       <Output TaskParameter="SelectedReferences" ItemName="_BicepTypeGenerationSelectedReferences" />
     </BicepTypeGenerationSelectDirectReferences>

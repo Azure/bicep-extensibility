@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System.IO.Compression;
 using System.Xml.Linq;
 using Azure.Deployments.Extensibility.TypeGeneration.Tests.Support;
 using Xunit;
@@ -84,6 +85,51 @@ public class BuildHostTests(ProductionPackageFixture fixture) : IClassFixture<Pr
         Assert.Contains("requires a supported released .NET 10 SDK", failed.Log);
         AssertNoGeneration(failed);
         Assert.DoesNotContain(failed.Tasks.Keys, task => task.StartsWith("BicepTypeGeneration", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("Core", "18.9.15", "10.0.404", true, "CurrentRuntime", "false")]
+    [InlineData("Full", "18.0", "10.0.404", true, "NET", "true")]
+    [InlineData("Full", "18.11.1", "10.0.404", true, "NET", "true")]
+    [InlineData("Full", "17.14", "10.0.404", false, "", "")]
+    [InlineData("Mono", "18.0", "10.0.404", false, "", "")]
+    [InlineData("Full", "18.0", "10.0.404-preview.1", false, "", "")]
+    [InlineData("Full", "18.0", "8.0.428", false, "", "")]
+    public async Task HostGuardBoundary_SelectsCoreOrVS2026TaskRuntime(
+        string runtime, string version, string sdk, bool supported, string taskRuntime, string ide)
+    {
+        var directory = Path.Combine(fixture.Root, "host-gate-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        using var package = ZipFile.OpenRead(Path.Combine(fixture.Feed, $"Bicep.TypeGeneration.Build.{fixture.Version}.nupkg"));
+        using var reader = new StreamReader(package.GetEntry("integration/Bicep.TypeGeneration.Tasks.targets")!.Open());
+        var gate = Path.Combine(directory, "Gate.targets");
+        File.WriteAllText(gate, (await reader.ReadToEndAsync())
+            .Replace("$(MSBuildRuntimeType)", "$(ProbeRuntime)", StringComparison.Ordinal)
+            .Replace("$(MSBuildVersion)", "$(ProbeVersion)", StringComparison.Ordinal));
+        var project = Path.Combine(directory, "Gate.csproj");
+        new XDocument(new XElement("Project",
+            new XElement("PropertyGroup",
+                new XElement("ProbeRuntime", runtime), new XElement("ProbeVersion", version),
+                new XElement("NETCoreSdkVersion", sdk), new XElement("UsingMicrosoftNETSdk", "true")),
+            new XElement("Import", new XAttribute("Project", gate)),
+            new XElement("Target", new XAttribute("Name", "Probe"), new XAttribute("DependsOnTargets", "ValidateBicepTypeGenerationHost"),
+                new XElement("Message", new XAttribute("Importance", "high"),
+                    new XAttribute("Text", "HOST_GATE|$(_BicepTypeGenerationTaskRuntime)|$(_BicepTypeGenerationSupportsVisualStudioBuild)")))))
+            .Save(project);
+        var result = await fixture.BuildAsync(project, "Probe");
+        AssertNoGeneration(result);
+        Assert.DoesNotContain(result.Tasks.Keys, task => task.StartsWith("BicepTypeGeneration", StringComparison.Ordinal));
+        if (supported)
+        {
+            result.Passed();
+            Assert.Contains($"HOST_GATE|{taskRuntime}|{ide}", result.Log);
+        }
+        else
+        {
+            Assert.NotEqual(0, result.ExitCode);
+            Assert.Contains("TG3101", result.Log);
+            Assert.DoesNotContain("HOST_GATE|", result.Log);
+        }
     }
 
     [Theory]

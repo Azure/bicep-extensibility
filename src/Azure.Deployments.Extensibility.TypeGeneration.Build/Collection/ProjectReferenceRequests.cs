@@ -70,7 +70,7 @@ internal static class ProjectReferenceRequests
     }
 
     public static TaskItem[] Select(string projectPath, ITaskItem[] direct, ITaskItem[] requests, string buildReferences,
-        string insideVisualStudio, string continueOnError, CancellationToken cancellationToken)
+        string insideVisualStudio, string continueOnError, bool supportsVisualStudioBuild, CancellationToken cancellationToken)
     {
         var captured = Index(direct, "captured direct edges");
         var prepared = Index(requests, "captured reference requests");
@@ -91,8 +91,11 @@ internal static class ProjectReferenceRequests
             ProductionPaths.Check(status == "ready" && File.Exists(child),
                 $"Selected direct reference '{child}' has no existing, identifiable normal prepared request (state '{status}').");
             ProductionPaths.Check(ReferenceBoolean(item, "BuildReference"), $"Selected reference '{child}' disables normal production with BuildReference=false.");
-            RequireNormalMode(child, item.GetMetadata(BuildReferences), item.GetMetadata(InsideVisualStudio), item.GetMetadata(ContinueOnError));
-            RequireNormalMode(child, buildReferences, insideVisualStudio, continueOnError);
+            RequireNormalMode(child, item.GetMetadata(BuildReferences), item.GetMetadata(InsideVisualStudio), item.GetMetadata(ContinueOnError), supportsVisualStudioBuild);
+            RequireNormalMode(child, buildReferences, insideVisualStudio, continueOnError, supportsVisualStudioBuild);
+            ProductionPaths.Check(item.GetMetadata(InsideVisualStudio).Equals("true", StringComparison.OrdinalIgnoreCase) ==
+                insideVisualStudio.Equals("true", StringComparison.OrdinalIgnoreCase),
+                $"Selected reference '{child}' changed IDE scheduling mode after normal reference preparation.");
             var targets = item.GetMetadata("Targets").Trim();
             ProductionPaths.Check(targets.Length == 0 || targets.Equals("Build", StringComparison.OrdinalIgnoreCase),
                 $"Selected reference '{child}' replaces normal Build with unsupported targets '{targets}'.");
@@ -126,13 +129,16 @@ internal static class ProjectReferenceRequests
         return value.Length == 0 || bool.Parse(value);
     }
 
-    private static void RequireNormalMode(string child, string buildReferences, string insideVisualStudio, string continueOnError)
+    private static void RequireNormalMode(string child, string buildReferences, string insideVisualStudio, string continueOnError,
+        bool supportsVisualStudioBuild)
     {
         ProductionPaths.Check(buildReferences.Equals("true", StringComparison.OrdinalIgnoreCase) &&
-            (insideVisualStudio.Length == 0 || insideVisualStudio.Equals("false", StringComparison.OrdinalIgnoreCase)) &&
+            (insideVisualStudio.Length == 0 || insideVisualStudio.Equals("false", StringComparison.OrdinalIgnoreCase) ||
+                (supportsVisualStudioBuild && insideVisualStudio.Equals("true", StringComparison.OrdinalIgnoreCase))) &&
             (continueOnError.Length == 0 || continueOnError.Equals("false", StringComparison.OrdinalIgnoreCase) ||
                 continueOnError.Equals("ErrorAndStop", StringComparison.OrdinalIgnoreCase)),
             $"Selected reference '{child}' requires successful normal dependency Build requests in this session. " +
-            "Use dotnet build with BuildProjectReferences=true, without separate IDE scheduling or ContinueOnError.");
+            "Use dotnet build or supported VS2026 Build with BuildProjectReferences=true and without ContinueOnError. " +
+            "Each selected child must complete normal Build in the current session.");
     }
 }

@@ -49,7 +49,7 @@ public abstract class ProductionTask : Microsoft.Build.Utilities.Task, ICancelab
 
     internal IReadOnlyDictionary<string, string> Globals()
     {
-        ProductionPaths.Check(BuildEngine is IBuildEngine6, "Type Generation requires Core MSBuild with IBuildEngine6.GetGlobalProperties.");
+        ProductionPaths.Check(BuildEngine is IBuildEngine6, "Type Generation requires a supported MSBuild host with IBuildEngine6.GetGlobalProperties.");
         var properties = ((IBuildEngine6)BuildEngine).GetGlobalProperties();
         string[] policy = ["BicepTypeGenerationEnabled", "BicepTypeGenerationIncludeProjectReferences", "BicepTypeGenerationTargetFramework",
             "BicepTypeGenerationOutputPath", "BicepExtensionName", "BicepExtensionVersion", "BicepExtensionIsSingleton"];

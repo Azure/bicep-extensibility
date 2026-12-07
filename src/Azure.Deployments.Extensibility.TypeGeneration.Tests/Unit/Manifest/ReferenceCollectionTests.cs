@@ -15,6 +15,7 @@ public class ReferenceCollectionTests
     [InlineData("missing")]
     [InlineData("booleans")]
     [InlineData("modes")]
+    [InlineData("visual-studio")]
     [InlineData("responses")]
     [InlineData("combine")]
     [InlineData("cancellation")]

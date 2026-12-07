@@ -54,6 +54,7 @@ public sealed class BicepTypeGenerationSelectDirectReferences : ProductionTask
     public bool RequestsCaptured { get; set; }
     public string BuildProjectReferences { get; set; } = "";
     public string BuildingInsideVisualStudio { get; set; } = "";
+    public bool SupportsVisualStudioBuild { get; set; }
     public string ReferenceContinueOnError { get; set; } = "";
     [Output] public ITaskItem[] SelectedReferences { get; private set; } = [];
     protected override void ClearOutputs() => SelectedReferences = [];
@@ -65,7 +66,7 @@ public sealed class BicepTypeGenerationSelectDirectReferences : ProductionTask
         ProductionPaths.Check(ProductionPaths.Comparer.Equals(local.BuildInstance.ProjectPath, Path.GetFullPath(ProjectPath)),
             "Recursive collection received another project's local descriptor.");
         SelectedReferences = ProjectReferenceRequests.Select(ProjectPath, DirectSnapshot, RequestSnapshot, BuildProjectReferences,
-            BuildingInsideVisualStudio, ReferenceContinueOnError, Cancellation);
+            BuildingInsideVisualStudio, ReferenceContinueOnError, SupportsVisualStudioBuild, Cancellation);
     }
 }
 

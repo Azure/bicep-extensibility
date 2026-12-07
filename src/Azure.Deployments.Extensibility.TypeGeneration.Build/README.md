@@ -9,6 +9,10 @@ SDK-style C# project. Supported producer targets are `net10.0` and `netstandard2
 The generator runs with its private portable SDK closure. Tasks run on .NET 10.
 No global CLI is required.
 
+Validation is scoped to Windows, including VS2026. Unix validation has been
+explicitly dropped; it is not pending release work and no Unix compatibility is
+claimed. This scope decision does not remove existing path-handling safeguards.
+
 ```xml
 <PackageReference Include="Bicep.TypeGeneration.Build" Version="VERSION" PrivateAssets="all" />
 ```
@@ -50,9 +54,11 @@ verification tasks. A child's own root/discovery settings do not disable incomin
 recursive queries, and querying it does not regenerate its package.
 
 Selected references require successful emitting Build requests in the current
-session. Skipped dependency builds, separate IDE scheduling, unsupported replacement
-targets, missing collection targets and incomplete responses are errors. The root
-does not publish a partial package. Use ordinary `dotnet build` with dependencies.
+session. VS2026 may schedule the projects, but each selected child must still
+complete normal Build and answer the checked query in that session. Skipped
+dependency builds, unsupported replacement targets, missing collection targets
+and incomplete responses are errors. The root does not publish a partial package.
+Use ordinary `dotnet build` or supported VS2026 Build with dependencies enabled.
 All coexisting normal compiler instances need isolated outputs, including any
 additional variants built by SDK transitive-reference expansion.
 
@@ -86,6 +92,8 @@ non-emitting or design-time settings is rejected before incremental cleanup can
 remove previously produced artifacts.
 
 Outer Build and outer Clean each validate the SDK's actual inner output plans.
+For a multi-target root generating without a framework selector, every package
+must remain inside its own inner intermediate directory.
 The Clean check is independent and runs before inner deletion. Clean validates
 current protected paths and package ownership before deleting tool-owned state.
 It removes the carrier, stamp, pending state, confirmed local temporaries and
@@ -101,16 +109,23 @@ invalidates verified artifacts, query results and Build completion. Subsequent
 normal Build must establish them again.
 
 The supported toolchain is recorded by installed-package tests, not inferred from
-the target framework alone. Other SDK generations and full-framework MSBuild are
-rejected before custom task loading. Actual Visual Studio 2026 Build on the tested
-installation reports `TG3101` because it uses Full MSBuild. Its successful IDE
-Build/Fast Up-to-Date scenarios are not certified. SDK 10.0.115's Roslyn 5.0 cannot
+the target framework alone. Core MSBuild runs tasks in its current runtime.
+VS2026 Full MSBuild (18+) uses the .NET TaskHost to run the same net10.0 task
+assembly. Other SDK generations and older Full MSBuild are rejected before
+custom task loading. IDE reference collection is enabled only for the supported
+VS2026 host, with the same current-build and artifact checks as command-line
+collection. A failed Build may retain the last valid package; file existence is
+not a successful result from that Build.
+
+SDK 10.0.115's Roslyn 5.0 cannot
 load this generator's Roslyn 5.9 reference; required artifact verification prevents
 empty success. A general `10.0.*` version string is not a compatibility certificate.
-Positive IDE/editor/Fast Up-to-Date and non-Windows validation are deferred as one
-follow-up action. They do not block the current Windows command-line milestone,
-but are not certified. Current positive evidence uses SDK 10.0.404, MSBuild
-18.9.15 and Roslyn 5.9 on Windows/NTFS, for both producer targets.
+The release matrix must distinguish actual VS2026 Build from invoking its
+MSBuild.exe at a terminal. Additional IDE scheduling modes, editor environments
+and non-Windows behavior are not implicitly certified. The established
+command-line matrix uses SDK 10.0.404, MSBuild 18.9.15 and Roslyn 5.9 on
+Windows/NTFS, for both producer targets. Use that dotnet build path when an IDE
+operation cannot establish the required current-build state.
 
 ## Internal root services
 
@@ -155,6 +170,42 @@ installed recursive requests, full-key deduplication, original producer metadata
 serial/multiple-worker execution and actual descendant-driven package updates.
 
 ## Validation and release information
+
+Actual VS Enterprise 2026 18.11.4 Build Solution has been checked with SDK
+10.0.404 on Windows, using an installed package without product-target overrides:
+
+- A single `net10.0` root and a `net10.0` root referencing a `netstandard2.0`
+  contributor produce complete packages.
+- Repeated Build preserves package bytes and timestamp. Changing the child's
+  property type reaches the package with its new manifest hash and assembly MVID.
+- Invalid child authoring and a child unchecked in Configuration Manager fail
+  explicitly, return no current root output and preserve the last valid package.
+- Restoring valid input and rebuilding after a missing child carrier recover
+  through normal Build.
+
+The corresponding Windows `dotnet build` controls produce the same canonical
+packages. Their unchanged builds execute zero Csc tasks and preserve compiler
+artifacts. The observed IDE repeated build rewrote identical compiler artifacts;
+zero-compilation IDE builds are not promised. VS's terminal MSBuild.exe Rebuild
+also passed for the two-project graph; that terminal result is separate from the
+actual GUI lifecycle checks below.
+
+An additional actual VS solution contains ten projects and twelve producer
+instances. It verifies a shared-dependency diamond with an empty forwarding
+project, a multi-target root with two receipt-owned packages, and a
+mixed-framework diamond selecting both inner builds of a multi-target dependency.
+The four packages contain the exact expected registrations without duplicated or
+missing contributions. Changing a common leaf updates all three affected packages.
+Duplicate registrations across dependency frameworks fail without replacing the
+previous root package.
+
+Actual VS Clean Solution removes all 42 observed owned artifacts, including four
+packages and two receipts, while preserving an unrelated file. Normal Build
+restores them. Actual Rebuild Solution runs both multi-target Clean and Build
+preflights and restores byte-identical packages. The corresponding four-worker
+dotnet solution builds produce the same packages; the warm run executes zero Csc
+tasks and preserves the observed artifacts. These results do not certify every
+custom property variant, selector or editor/design-time scheduling mode.
 
 The initial compatibility record uses .NET SDK 10.0.404 on Windows, with both
 supported producer targets. The installed-package tests cover the portable
