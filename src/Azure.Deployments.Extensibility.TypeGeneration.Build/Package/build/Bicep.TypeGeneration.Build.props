@@ -1,0 +1,19 @@
+<Project>
+  <Import Project="..\integration\Bicep.TypeGeneration.Release.props" />
+  <PropertyGroup>
+    <BicepTypeGenerationEnabled Condition="'$(BicepTypeGenerationEnabled)' == ''">false</BicepTypeGenerationEnabled>
+    <BicepTypeGenerationIncludeProjectReferences Condition="'$(BicepTypeGenerationIncludeProjectReferences)' == ''">false</BicepTypeGenerationIncludeProjectReferences>
+    <BicepExtensionIsSingleton Condition="'$(BicepExtensionIsSingleton)' == ''">false</BicepExtensionIsSingleton>
+    <BicepTypeGenerationFormalBuild>false</BicepTypeGenerationFormalBuild>
+    <BicepTypeGenerationProducerContext></BicepTypeGenerationProducerContext>
+    <_BicepTypeGenerationCompilationPrepared>false</_BicepTypeGenerationCompilationPrepared>
+    <_BicepTypeGenerationBuildCompleted>false</_BicepTypeGenerationBuildCompleted>
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+    <EmitCompilerGeneratedFiles Condition="'$(EmitCompilerGeneratedFiles)' == '' And '$(DesignTimeBuild)' != 'true' And '$(SkipCompilerExecution)' != 'true'">true</EmitCompilerGeneratedFiles>
+    <_BicepTypeGenerationGeneratorPath>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\analyzers\dotnet\cs\$(_BicepTypeGenerationGeneratorAssemblyName).dll'))</_BicepTypeGenerationGeneratorPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="BicepTypeGenerationFormalBuild" />
+    <CompilerVisibleProperty Include="BicepTypeGenerationProducerContext" />
+  </ItemGroup>
+</Project>
