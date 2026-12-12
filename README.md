@@ -6,6 +6,26 @@ The repository contains source code for Bicep extensibility core package and fir
 - [Azure.Deployments.Extensibility.Core](src/Azure.Deployments.Extensibility.Core/)
 - [Azure.Deployments.Extensibility.Providers.Kubernetes](src/Azure.Deployments.Extensibility.Providers.Kubernetes/)
 
+## Tests and CI
+
+Build the root solution in `Release` before running tests with `--no-build`.
+The TypeGeneration test helpers belong to the solution so they use the same
+configuration as the test assembly, including in a clean checkout.
+
+The [CI workflow](.github/workflows/ci.yml) runs existing component tests on Linux
+and TypeGeneration tests on Windows. The Linux lane excludes TypeGeneration tests;
+the Windows lane runs their complete test project, including integration tests.
+Unix validation for TypeGeneration is out of scope.
+
+```powershell
+dotnet build Azure.Deployments.Extensibility.sln --configuration Release
+dotnet test src\Azure.Deployments.Extensibility.TypeGeneration.Tests\Azure.Deployments.Extensibility.TypeGeneration.Tests.csproj --configuration Release --no-build --collect:"XPlat Code Coverage" --logger trx --results-directory TestResults
+```
+
+Both lanes retain test results and upload coverage to the same commit in Codecov,
+with separate flags. A failed upload fails its CI job; coverage thresholds are not
+lowered. The Windows job tests the command-line Build path, not Visual Studio UI.
+
 ## Contributing
 
 This project welcomes contributions and suggestions.  Most contributions require you to agree to a

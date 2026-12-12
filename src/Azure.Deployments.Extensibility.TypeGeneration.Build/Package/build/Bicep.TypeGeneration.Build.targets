@@ -1,0 +1,251 @@
+<Project>
+  <Import Project="..\integration\Bicep.TypeGeneration.Tasks.targets" />
+  <PropertyGroup>
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+  </PropertyGroup>
+  <Target Name="ValidateBicepTypeGenerationInnerHost" DependsOnTargets="ValidateBicepTypeGenerationHost">
+    <Error Code="TG3101" Condition="'$(IsCrossTargetingBuild)' == 'true' Or ('$(TargetFramework)' != 'net10.0' And '$(TargetFramework)' != 'netstandard2.0')"
+           Text="Bicep Type Generation requires a selected net10.0 or netstandard2.0 inner build." />
+  </Target>
+  <Target Name="ValidateBicepTypeGenerationNormalBuild" BeforeTargets="BeforeBuild" DependsOnTargets="ValidateBicepTypeGenerationInnerHost">
+    <Error Code="TG3101" Condition="'$(SkipCompilerExecution)' == 'true' Or '$(DesignTimeBuild)' == 'true'"
+           Text="A normal participating Build must enter the emitting compiler path. Use diagnostic-only compile targets for design-time analysis, not a non-emitting full Build." />
+    <BicepTypeGenerationValidateBuildRequest ProjectPath="$(MSBuildProjectFullPath)" />
+  </Target>
+  <Target Name="GetBicepTypeGenerationOutputPlan" DependsOnTargets="ValidateBicepTypeGenerationInnerHost" Returns="@(_BicepTypeGenerationOutputPlan)">
+    <BicepTypeGenerationResolveOutputPlan
+        ProjectPath="$(MSBuildProjectFullPath)" TargetFramework="$(TargetFramework)" TargetFrameworks="$(TargetFrameworks)"
+        Configuration="$(Configuration)" Platform="$(Platform)" RuntimeIdentifier="$(RuntimeIdentifier)"
+        IntermediateOutputPath="$(IntermediateOutputPath)" GeneratedFilesOutputPath="$(CompilerGeneratedFilesOutputPath)"
+        IntermediateAssembly="@(IntermediateAssembly)" PackageReferences="@(PackageReference)"
+        RootEnabled="$(BicepTypeGenerationEnabled)" IncludeProjectReferences="$(BicepTypeGenerationIncludeProjectReferences)"
+        RootFrameworkSelector="$(BicepTypeGenerationTargetFramework)" OutputPath="$(BicepTypeGenerationOutputPath)">
+      <Output TaskParameter="Plan" ItemName="_BicepTypeGenerationOutputPlan" />
+    </BicepTypeGenerationResolveOutputPlan>
+  </Target>
+  <Target Name="ConfigureBicepTypeGenerationDiagnosticOnlyCompiler" BeforeTargets="GenerateMSBuildEditorConfigFileCore;CoreCompile"
+          Condition="'$(BuildingProject)' != 'true' Or '$(DesignTimeBuild)' == 'true' Or '$(SkipCompilerExecution)' == 'true'">
+    <PropertyGroup>
+      <BicepTypeGenerationFormalBuild>false</BicepTypeGenerationFormalBuild>
+      <BicepTypeGenerationProducerContext></BicepTypeGenerationProducerContext>
+      <EmitCompilerGeneratedFiles>false</EmitCompilerGeneratedFiles>
+      <CompilerGeneratedFilesOutputPath></CompilerGeneratedFilesOutputPath>
+    </PropertyGroup>
+    <Error Code="TG3101" Condition="'$(EmitCompilerGeneratedFiles)' != 'false' Or '$(CompilerGeneratedFilesOutputPath)' != '' Or '$(BicepTypeGenerationFormalBuild)' != 'false' Or '$(BicepTypeGenerationProducerContext)' != ''"
+           Text="A diagnostic-only request cannot use formal Type Generation output settings. Remove conflicting global properties." />
+  </Target>
+  <Target Name="_CaptureBicepTypeGenerationBuildReferences" BeforeTargets="IncludeTransitiveProjectReferences;AssignProjectConfiguration"
+          DependsOnTargets="CaptureBicepTypeGenerationDirectReferences"
+          Condition="'$(BuildingProject)' == 'true' And '$(DesignTimeBuild)' != 'true' And '$(SkipCompilerExecution)' != 'true'" />
+  <Target Name="_CaptureBicepTypeGenerationCleanReferences" BeforeTargets="BeforeClean"
+          DependsOnTargets="CaptureBicepTypeGenerationDirectReferences"
+          Condition="'$(DesignTimeBuild)' != 'true'" />
+  <Target Name="CaptureBicepTypeGenerationDirectReferences" DependsOnTargets="ValidateBicepTypeGenerationInnerHost">
+    <BicepTypeGenerationCaptureDirectReferences ProjectPath="$(MSBuildProjectFullPath)" References="@(ProjectReference)">
+      <Output TaskParameter="MarkedReferences" ItemName="_BicepTypeGenerationMarkedReferences" />
+      <Output TaskParameter="DirectSnapshot" ItemName="_BicepTypeGenerationDirectSnapshot" />
+    </BicepTypeGenerationCaptureDirectReferences>
+    <ItemGroup>
+      <ProjectReference Remove="@(ProjectReference)" />
+      <ProjectReference Include="@(_BicepTypeGenerationMarkedReferences)" KeepDuplicates="true" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_BicepTypeGenerationDirectCaptureCompleted>true</_BicepTypeGenerationDirectCaptureCompleted>
+    </PropertyGroup>
+  </Target>
+  <Target Name="CaptureBicepTypeGenerationReferenceRequests" BeforeTargets="ResolveProjectReferences"
+          DependsOnTargets="ValidateBicepTypeGenerationInnerHost;PrepareProjectReferences"
+          Condition="'$(BuildingProject)' == 'true' And '$(DesignTimeBuild)' != 'true' And '$(SkipCompilerExecution)' != 'true'">
+    <BicepTypeGenerationCaptureReferenceRequests ProjectPath="$(MSBuildProjectFullPath)"
+        DirectSnapshot="@(_BicepTypeGenerationDirectSnapshot)" DirectCaptureCompleted="$(_BicepTypeGenerationDirectCaptureCompleted)"
+        PreparedReferences="@(_MSBuildProjectReferenceExistent)" MissingReferences="@(_MSBuildProjectReferenceNonExistent)"
+        ConfiguredReferences="@(ProjectReferenceWithConfiguration)" CommonRemoveProperties="$(_GlobalPropertiesToRemoveFromProjectReferences)"
+        BuildProjectReferences="$(BuildProjectReferences)" BuildingInsideVisualStudio="$(BuildingInsideVisualStudio)"
+        ReferenceContinueOnError="$(ContinueOnError)">
+      <Output TaskParameter="RequestSnapshot" ItemName="_BicepTypeGenerationReferenceRequests" />
+    </BicepTypeGenerationCaptureReferenceRequests>
+    <PropertyGroup>
+      <_BicepTypeGenerationRequestsCaptured>true</_BicepTypeGenerationRequestsCaptured>
+    </PropertyGroup>
+  </Target>
+  <Target Name="PrepareBicepTypeGenerationCompilerContext" BeforeTargets="GenerateMSBuildEditorConfigFileCore;CoreCompile"
+          DependsOnTargets="GetBicepTypeGenerationOutputPlan"
+          Condition="'$(BuildingProject)' == 'true' And '$(DesignTimeBuild)' != 'true' And '$(SkipCompilerExecution)' != 'true'">
+    <BicepTypeGenerationCaptureContext ProjectPath="$(MSBuildProjectFullPath)" Plan="@(_BicepTypeGenerationOutputPlan)">
+      <Output TaskParameter="ContextToken" PropertyName="BicepTypeGenerationProducerContext" />
+      <Output TaskParameter="ExpectedStampBase64" PropertyName="_BicepTypeGenerationExpectedStampBase64" />
+    </BicepTypeGenerationCaptureContext>
+    <Error Code="TG3101" Condition="'$(EmitCompilerGeneratedFiles)' != 'true'"
+           Text="Formal Type Generation requires generated-file emission. Remove the conflicting EmitCompilerGeneratedFiles setting." />
+    <PropertyGroup>
+      <BicepTypeGenerationFormalBuild>true</BicepTypeGenerationFormalBuild>
+      <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+      <CompilerGeneratedFilesOutputPath>@(_BicepTypeGenerationOutputPlan->'%(GeneratedSourceDirectory)')</CompilerGeneratedFilesOutputPath>
+      <BicepTypeGenerationProducerContextPath>@(_BicepTypeGenerationOutputPlan->'%(ProducerContextPath)')</BicepTypeGenerationProducerContextPath>
+      <BicepTypeGenerationCarrierPath>@(_BicepTypeGenerationOutputPlan->'%(CarrierPath)')</BicepTypeGenerationCarrierPath>
+    </PropertyGroup>
+  </Target>
+  <Target Name="PrepareBicepTypeGenerationCompilation" BeforeTargets="CoreCompile" DependsOnTargets="PrepareBicepTypeGenerationCompilerContext"
+          Condition="'$(BuildingProject)' == 'true' And '$(DesignTimeBuild)' != 'true' And '$(SkipCompilerExecution)' != 'true'">
+    <BicepTypeGenerationPrepareCompilation Plan="@(_BicepTypeGenerationOutputPlan)" ExpectedStampBase64="$(_BicepTypeGenerationExpectedStampBase64)"
+        ContextToken="$(BicepTypeGenerationProducerContext)" ProjectPath="$(MSBuildProjectFullPath)"
+        IntermediateOutputPath="$(IntermediateOutputPath)" GeneratedFilesOutputPath="$(CompilerGeneratedFilesOutputPath)"
+        EmitCompilerGeneratedFiles="$(EmitCompilerGeneratedFiles)" IntermediateAssembly="@(IntermediateAssembly)"
+        CompileItems="@(Compile)" AnalyzerItems="@(Analyzer)" ExpectedGeneratorPath="$(_BicepTypeGenerationGeneratorPath)"
+        AnalyzerConfigFiles="@(EditorConfigFiles)" GeneratedAnalyzerConfigPath="$(GeneratedMSBuildEditorConfigFile)"
+        DesignTimeBuild="$(DesignTimeBuild)" BuildingProject="$(BuildingProject)" SkipCompilerExecution="$(SkipCompilerExecution)"
+        ProduceOnlyReferenceAssembly="$(ProduceOnlyReferenceAssembly)" DebugType="$(DebugType)"
+        DisableFastUpToDateCheck="$(DisableFastUpToDateCheck)" FormalBuild="$(BicepTypeGenerationFormalBuild)"
+        NoneItems="@(None)" DefaultItemsProjectPath="$(MSBuildSDKsPath)/Microsoft.NET.Sdk/targets/Microsoft.NET.Sdk.DefaultItems.props"
+        ReservedPaths="@(Compile);@(Content);@(EmbeddedResource);@(AdditionalFiles);@(ReferencePath);@(Analyzer);@(EditorConfigFiles);$(MSBuildAllProjects);@(IntermediateAssembly);@(IntermediateRefAssembly);@(DocFileItem);@(_DebugSymbolsIntermediatePath);$(TargetPath);$(GeneratedMSBuildEditorConfigFile);$(MSBuildProjectFullPath)" />
+    <ItemGroup>
+      <CustomAdditionalCompileInputs Include="$(BicepTypeGenerationProducerContextPath)" />
+      <CustomAdditionalCompileOutputs Include="$(BicepTypeGenerationCarrierPath)" />
+      <FileWrites Include="$(BicepTypeGenerationProducerContextPath)" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_BicepTypeGenerationCompilationPrepared>true</_BicepTypeGenerationCompilationPrepared>
+    </PropertyGroup>
+  </Target>
+  <Target Name="VerifyBicepTypeGenerationContribution" AfterTargets="CoreCompile"
+          Condition="'$(BuildingProject)' == 'true' And '$(DesignTimeBuild)' != 'true' And '$(SkipCompilerExecution)' != 'true'">
+    <BicepTypeGenerationVerifyContribution ProjectPath="$(MSBuildProjectFullPath)" Plan="@(_BicepTypeGenerationOutputPlan)" ExpectedStampBase64="$(_BicepTypeGenerationExpectedStampBase64)"
+        Prepared="$(_BicepTypeGenerationCompilationPrepared)" IntermediateAssembly="@(IntermediateAssembly)">
+      <Output TaskParameter="VerifiedArtifact" ItemName="_BicepTypeGenerationVerifiedArtifact" />
+    </BicepTypeGenerationVerifyContribution>
+    <ItemGroup>
+      <FileWrites Include="$(BicepTypeGenerationCarrierPath)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="CompleteBicepTypeGenerationProjectBuild" AfterTargets="Build" DependsOnTargets="ValidateBicepTypeGenerationInnerHost"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <BicepTypeGenerationResolveOutputPlan
+        ProjectPath="$(MSBuildProjectFullPath)" TargetFramework="$(TargetFramework)" TargetFrameworks="$(TargetFrameworks)"
+        Configuration="$(Configuration)" Platform="$(Platform)" RuntimeIdentifier="$(RuntimeIdentifier)"
+        IntermediateOutputPath="$(IntermediateOutputPath)" GeneratedFilesOutputPath="$(CompilerGeneratedFilesOutputPath)"
+        IntermediateAssembly="@(IntermediateAssembly)" PackageReferences="@(PackageReference)"
+        RootEnabled="$(BicepTypeGenerationEnabled)" IncludeProjectReferences="$(BicepTypeGenerationIncludeProjectReferences)"
+        RootFrameworkSelector="$(BicepTypeGenerationTargetFramework)" OutputPath="$(BicepTypeGenerationOutputPath)">
+      <Output TaskParameter="Plan" ItemName="_BicepTypeGenerationCurrentOutputPlan" />
+    </BicepTypeGenerationResolveOutputPlan>
+    <BicepTypeGenerationCompleteProjectBuild ProjectPath="$(MSBuildProjectFullPath)" Plan="@(_BicepTypeGenerationOutputPlan)" CurrentPlan="@(_BicepTypeGenerationCurrentOutputPlan)"
+        VerifiedArtifact="@(_BicepTypeGenerationVerifiedArtifact)" Prepared="$(_BicepTypeGenerationCompilationPrepared)"
+        BuildingProject="$(BuildingProject)" DesignTimeBuild="$(DesignTimeBuild)" SkipCompilerExecution="$(SkipCompilerExecution)">
+      <Output TaskParameter="LocalArtifact" ItemName="_BicepTypeGenerationRecordedLocalArtifact" />
+    </BicepTypeGenerationCompleteProjectBuild>
+    <PropertyGroup>
+      <_BicepTypeGenerationBuildCompleted>true</_BicepTypeGenerationBuildCompleted>
+      <_BicepTypeGenerationRootRecursiveQueryTarget Condition="'@(_BicepTypeGenerationOutputPlan->'%(IncludeProjectReferences)')' == 'true'">GetBicepTypeGenerationContributionArtifacts</_BicepTypeGenerationRootRecursiveQueryTarget>
+    </PropertyGroup>
+  </Target>
+  <Target Name="SelectBicepTypeGenerationDirectReferences" DependsOnTargets="GetBicepTypeGenerationLocalContributionArtifact">
+    <BicepTypeGenerationSelectDirectReferences ProjectPath="$(MSBuildProjectFullPath)" LocalArtifact="@(_BicepTypeGenerationLocalArtifact)"
+        DirectSnapshot="@(_BicepTypeGenerationDirectSnapshot)" RequestSnapshot="@(_BicepTypeGenerationReferenceRequests)"
+        CaptureCompleted="$(_BicepTypeGenerationDirectCaptureCompleted)" RequestsCaptured="$(_BicepTypeGenerationRequestsCaptured)"
+        BuildProjectReferences="$(BuildProjectReferences)" BuildingInsideVisualStudio="$(BuildingInsideVisualStudio)"
+        SupportsVisualStudioBuild="$(_BicepTypeGenerationSupportsVisualStudioBuild)"
+        ReferenceContinueOnError="$(ContinueOnError)">
+      <Output TaskParameter="SelectedReferences" ItemName="_BicepTypeGenerationSelectedReferences" />
+    </BicepTypeGenerationSelectDirectReferences>
+  </Target>
+  <Target Name="QueryBicepTypeGenerationDirectReferenceArtifacts" DependsOnTargets="SelectBicepTypeGenerationDirectReferences"
+          Condition="'@(_BicepTypeGenerationSelectedReferences)' != ''"
+          Outputs="%(_BicepTypeGenerationSelectedReferences.BicepTypeGenerationDirectReferenceId)"
+          Returns="@(_BicepTypeGenerationValidatedChildArtifacts)" KeepDuplicateOutputs="true">
+    <ItemGroup>
+      <_BicepTypeGenerationRawChildArtifacts Remove="@(_BicepTypeGenerationRawChildArtifacts)" />
+      <_BicepTypeGenerationValidatedChildArtifacts Remove="@(_BicepTypeGenerationValidatedChildArtifacts)" />
+    </ItemGroup>
+    <MSBuild Projects="@(_BicepTypeGenerationSelectedReferences)" Targets="GetBicepTypeGenerationContributionArtifacts"
+        Properties="%(_BicepTypeGenerationSelectedReferences.SetConfiguration);%(_BicepTypeGenerationSelectedReferences.SetPlatform);%(_BicepTypeGenerationSelectedReferences.SetTargetFramework)"
+        RemoveProperties="%(_BicepTypeGenerationSelectedReferences.BicepTypeGenerationEffectiveRemoveProperties)"
+        BuildInParallel="false" RebaseOutputs="false" SkipNonexistentTargets="false" SkipNonexistentProjects="false" ContinueOnError="false">
+      <Output TaskParameter="TargetOutputs" ItemName="_BicepTypeGenerationRawChildArtifacts" />
+    </MSBuild>
+    <BicepTypeGenerationValidateChildResponse ProjectPath="$(MSBuildProjectFullPath)" Reference="@(_BicepTypeGenerationSelectedReferences)"
+        ChildArtifacts="@(_BicepTypeGenerationRawChildArtifacts)">
+      <Output TaskParameter="ValidatedArtifacts" ItemName="_BicepTypeGenerationValidatedChildArtifacts" />
+    </BicepTypeGenerationValidateChildResponse>
+    <OnError ExecuteTargets="_ReportBicepTypeGenerationCollectionFailure" />
+  </Target>
+  <Target Name="_ReportBicepTypeGenerationCollectionFailure">
+    <Error Code="TG3101"
+           Text="Cannot collect contributions from '@(_BicepTypeGenerationSelectedReferences)'. Each selected project must directly reference the same Bicep.TypeGeneration.Build package and complete normal Build in this session. See the preceding child diagnostics." />
+  </Target>
+  <Target Name="GetBicepTypeGenerationContributionArtifacts"
+          DependsOnTargets="GetBicepTypeGenerationLocalContributionArtifact;SelectBicepTypeGenerationDirectReferences;QueryBicepTypeGenerationDirectReferenceArtifacts"
+          Returns="@(_BicepTypeGenerationCollectedArtifacts)" KeepDuplicateOutputs="true">
+    <BicepTypeGenerationCombineArtifacts ProjectPath="$(MSBuildProjectFullPath)" LocalArtifact="@(_BicepTypeGenerationLocalArtifact)"
+        ChildArtifacts="@(_BicepTypeGenerationValidatedChildArtifacts)">
+      <Output TaskParameter="Artifacts" ItemName="_BicepTypeGenerationCollectedArtifacts" />
+    </BicepTypeGenerationCombineArtifacts>
+  </Target>
+  <Target Name="GetBicepTypeGenerationLocalContributionArtifact" DependsOnTargets="ValidateBicepTypeGenerationInnerHost"
+          Returns="@(_BicepTypeGenerationLocalArtifact)">
+    <BicepTypeGenerationValidateLocalArtifact ProjectPath="$(MSBuildProjectFullPath)"
+        RecordedArtifact="@(_BicepTypeGenerationRecordedLocalArtifact)" BuildCompleted="$(_BicepTypeGenerationBuildCompleted)"
+        TargetFramework="$(TargetFramework)" Configuration="$(Configuration)" Platform="$(Platform)" RuntimeIdentifier="$(RuntimeIdentifier)">
+      <Output TaskParameter="LocalArtifact" ItemName="_BicepTypeGenerationLocalArtifact" />
+    </BicepTypeGenerationValidateLocalArtifact>
+  </Target>
+  <Target Name="_GenerateBicepTypeGenerationPackageAfterBuild" AfterTargets="CompleteBicepTypeGenerationProjectBuild"
+          DependsOnTargets="GenerateBicepTypeGenerationPackage"
+          Condition="'$(DesignTimeBuild)' != 'true' And '@(_BicepTypeGenerationOutputPlan->'%(GeneratePackage)')' == 'true'" />
+  <Target Name="GenerateBicepTypeGenerationPackage" DependsOnTargets="GetBicepTypeGenerationLocalContributionArtifact;$(_BicepTypeGenerationRootRecursiveQueryTarget)"
+          Returns="@(BicepTypeGenerationPackageOutput)">
+    <ItemGroup>
+      <BicepTypeGenerationPackageOutput Remove="@(BicepTypeGenerationPackageOutput)" />
+      <_BicepTypeGenerationRootSelection Remove="@(_BicepTypeGenerationRootSelection)" />
+      <_BicepTypeGenerationRootSelection Include="@(_BicepTypeGenerationLocalArtifact)" KeepDuplicates="true"
+          Condition="'@(_BicepTypeGenerationOutputPlan->'%(IncludeProjectReferences)')' == 'false'" />
+      <_BicepTypeGenerationRootSelection Include="@(_BicepTypeGenerationCollectedArtifacts)" KeepDuplicates="true"
+          Condition="'@(_BicepTypeGenerationOutputPlan->'%(IncludeProjectReferences)')' == 'true'" />
+    </ItemGroup>
+    <BicepTypeGenerationGeneratePackage ProjectPath="$(MSBuildProjectFullPath)" Plan="@(_BicepTypeGenerationOutputPlan)"
+        RootArtifact="@(_BicepTypeGenerationLocalArtifact)" Artifacts="@(_BicepTypeGenerationRootSelection)"
+        BuildCompleted="$(_BicepTypeGenerationBuildCompleted)"
+        TargetFramework="$(TargetFramework)" TargetFrameworks="$(TargetFrameworks)" Configuration="$(Configuration)"
+        Platform="$(Platform)" RuntimeIdentifier="$(RuntimeIdentifier)"
+        IntermediateOutputPath="$(IntermediateOutputPath)" GeneratedFilesOutputPath="$(CompilerGeneratedFilesOutputPath)"
+        IntermediateAssembly="@(IntermediateAssembly)" PackageReferences="@(PackageReference)"
+        RootEnabled="$(BicepTypeGenerationEnabled)" IncludeProjectReferences="$(BicepTypeGenerationIncludeProjectReferences)"
+        RootFrameworkSelector="$(BicepTypeGenerationTargetFramework)" OutputPath="$(BicepTypeGenerationOutputPath)"
+        ExtensionName="$(BicepExtensionName)" ExtensionVersion="$(BicepExtensionVersion)" ExtensionIsSingleton="$(BicepExtensionIsSingleton)"
+        CompileItems="@(Compile)"
+        NoneItems="@(None)" DefaultItemsProjectPath="$(MSBuildSDKsPath)/Microsoft.NET.Sdk/targets/Microsoft.NET.Sdk.DefaultItems.props"
+        ReservedPaths="@(Content);@(EmbeddedResource);@(AdditionalFiles);@(ReferencePath);@(Analyzer);@(EditorConfigFiles);$(MSBuildAllProjects);@(IntermediateAssembly);@(IntermediateRefAssembly);@(DocFileItem);@(_DebugSymbolsIntermediatePath);$(TargetPath);$(GeneratedMSBuildEditorConfigFile);$(MSBuildProjectFullPath)">
+      <Output TaskParameter="PackageOutput" ItemName="BicepTypeGenerationPackageOutput" />
+    </BicepTypeGenerationGeneratePackage>
+  </Target>
+  <Target Name="CleanBicepTypeGenerationArtifacts" BeforeTargets="CoreClean" DependsOnTargets="ValidateBicepTypeGenerationInnerHost"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <BicepTypeGenerationCleanArtifacts
+        ProjectPath="$(MSBuildProjectFullPath)" TargetFramework="$(TargetFramework)" TargetFrameworks="$(TargetFrameworks)"
+        Configuration="$(Configuration)" Platform="$(Platform)" RuntimeIdentifier="$(RuntimeIdentifier)"
+        IntermediateOutputPath="$(IntermediateOutputPath)" GeneratedFilesOutputPath="$(CompilerGeneratedFilesOutputPath)"
+        IntermediateAssembly="@(IntermediateAssembly)" PackageReferences="@(PackageReference)"
+        RootEnabled="$(BicepTypeGenerationEnabled)" IncludeProjectReferences="$(BicepTypeGenerationIncludeProjectReferences)"
+        RootFrameworkSelector="$(BicepTypeGenerationTargetFramework)" OutputPath="$(BicepTypeGenerationOutputPath)"
+        CompileItems="@(Compile)"
+        NoneItems="@(None)" DefaultItemsProjectPath="$(MSBuildSDKsPath)/Microsoft.NET.Sdk/targets/Microsoft.NET.Sdk.DefaultItems.props"
+        ReservedPaths="@(Content);@(EmbeddedResource);@(AdditionalFiles);@(Reference);$(MSBuildAllProjects);@(IntermediateAssembly);@(IntermediateRefAssembly);@(DocFileItem);@(_DebugSymbolsIntermediatePath);$(TargetPath);$(MSBuildProjectFullPath)" />
+    <PropertyGroup>
+      <_BicepTypeGenerationCompilationPrepared>false</_BicepTypeGenerationCompilationPrepared>
+      <_BicepTypeGenerationBuildCompleted>false</_BicepTypeGenerationBuildCompleted>
+      <_BicepTypeGenerationRequestsCaptured>false</_BicepTypeGenerationRequestsCaptured>
+      <_BicepTypeGenerationRootRecursiveQueryTarget></_BicepTypeGenerationRootRecursiveQueryTarget>
+    </PropertyGroup>
+    <ItemGroup>
+      <_BicepTypeGenerationRecordedLocalArtifact Remove="@(_BicepTypeGenerationRecordedLocalArtifact)" />
+      <_BicepTypeGenerationVerifiedArtifact Remove="@(_BicepTypeGenerationVerifiedArtifact)" />
+      <_BicepTypeGenerationLocalArtifact Remove="@(_BicepTypeGenerationLocalArtifact)" />
+      <_BicepTypeGenerationReferenceRequests Remove="@(_BicepTypeGenerationReferenceRequests)" />
+      <_BicepTypeGenerationSelectedReferences Remove="@(_BicepTypeGenerationSelectedReferences)" />
+      <_BicepTypeGenerationRawChildArtifacts Remove="@(_BicepTypeGenerationRawChildArtifacts)" />
+      <_BicepTypeGenerationValidatedChildArtifacts Remove="@(_BicepTypeGenerationValidatedChildArtifacts)" />
+      <_BicepTypeGenerationCollectedArtifacts Remove="@(_BicepTypeGenerationCollectedArtifacts)" />
+      <_BicepTypeGenerationRootSelection Remove="@(_BicepTypeGenerationRootSelection)" />
+      <BicepTypeGenerationPackageOutput Remove="@(BicepTypeGenerationPackageOutput)" />
+    </ItemGroup>
+  </Target>
+</Project>

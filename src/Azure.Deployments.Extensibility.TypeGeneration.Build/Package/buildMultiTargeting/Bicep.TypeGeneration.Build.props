@@ -1,0 +1,9 @@
+<Project>
+  <Import Project="..\integration\Bicep.TypeGeneration.Release.props" />
+  <PropertyGroup>
+    <BicepTypeGenerationEnabled Condition="'$(BicepTypeGenerationEnabled)' == ''">false</BicepTypeGenerationEnabled>
+    <BicepTypeGenerationIncludeProjectReferences Condition="'$(BicepTypeGenerationIncludeProjectReferences)' == ''">false</BicepTypeGenerationIncludeProjectReferences>
+    <BicepExtensionIsSingleton Condition="'$(BicepExtensionIsSingleton)' == ''">false</BicepExtensionIsSingleton>
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+  </PropertyGroup>
+</Project>

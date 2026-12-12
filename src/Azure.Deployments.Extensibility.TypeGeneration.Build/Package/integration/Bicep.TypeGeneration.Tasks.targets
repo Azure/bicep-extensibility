@@ -1,0 +1,32 @@
+<Project>
+  <PropertyGroup>
+    <_BicepTypeGenerationTaskAssembly>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\tasks\core\$(_BicepTypeGenerationTaskAssemblyName).dll'))</_BicepTypeGenerationTaskAssembly>
+    <_BicepTypeGenerationSupportsVisualStudioBuild>false</_BicepTypeGenerationSupportsVisualStudioBuild>
+    <_BicepTypeGenerationSupportsVisualStudioBuild Condition="'$(MSBuildRuntimeType)' == 'Full' And $([MSBuild]::VersionGreaterThanOrEquals('$(MSBuildVersion)', '18.0')) And $([System.Text.RegularExpressions.Regex]::IsMatch('$(NETCoreSdkVersion)', '^10[.]0[.][0-9]+$'))">true</_BicepTypeGenerationSupportsVisualStudioBuild>
+    <_BicepTypeGenerationTaskRuntime>CurrentRuntime</_BicepTypeGenerationTaskRuntime>
+    <_BicepTypeGenerationTaskRuntime Condition="'$(_BicepTypeGenerationSupportsVisualStudioBuild)' == 'true'">NET</_BicepTypeGenerationTaskRuntime>
+    <_BicepTypeGenerationSupportedHost>false</_BicepTypeGenerationSupportedHost>
+    <_BicepTypeGenerationSupportedHost Condition="('$(MSBuildRuntimeType)' == 'Core' Or '$(_BicepTypeGenerationSupportsVisualStudioBuild)' == 'true') And $([System.Text.RegularExpressions.Regex]::IsMatch('$(NETCoreSdkVersion)', '^10[.]0[.][0-9]+$'))">true</_BicepTypeGenerationSupportedHost>
+  </PropertyGroup>
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationValidateBuildRequest" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationResolveOutputPlan" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationCaptureContext" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationPrepareCompilation" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationVerifyContribution" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationCompleteProjectBuild" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationValidateLocalArtifact" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationGeneratePackage" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationCaptureDirectReferences" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationCaptureReferenceRequests" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationSelectDirectReferences" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationValidateChildResponse" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationCombineArtifacts" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationValidateOuterBuildPlans" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <UsingTask TaskName="Bicep.TypeGeneration.MSBuild.Tasks.BicepTypeGenerationCleanArtifacts" AssemblyFile="$(_BicepTypeGenerationTaskAssembly)" Runtime="$(_BicepTypeGenerationTaskRuntime)" Condition="'$(_BicepTypeGenerationSupportedHost)' == 'true'" />
+  <Target Name="ValidateBicepTypeGenerationHost">
+    <Error Code="TG3101" Condition="'$(_BicepTypeGenerationSupportedHost)' != 'true' Or ('$(MSBuildRuntimeType)' != 'Core' And ('$(MSBuildRuntimeType)' != 'Full' Or !$([MSBuild]::VersionGreaterThanOrEquals('$(MSBuildVersion)', '18.0')))) Or !$([System.Text.RegularExpressions.Regex]::IsMatch('$(NETCoreSdkVersion)', '^10[.]0[.][0-9]+$'))"
+           Text="Bicep Type Generation requires a supported released .NET 10 SDK and Core MSBuild or VS2026/MSBuild 18+ with NET TaskHost. Use dotnet build if the IDE host is unsupported. Detected: $(NETCoreSdkVersion), $(MSBuildRuntimeType), $(MSBuildVersion)." />
+    <Error Code="TG3101" Condition="'$(MSBuildProjectExtension)' != '.csproj' Or '$(UsingMicrosoftNETSdk)' != 'true' Or '$(IsGraphBuild)' == 'true'"
+           Text="Bicep Type Generation requires an ordinary SDK-style C# build. Static graph builds are unsupported." />
+  </Target>
+</Project>
