@@ -67,6 +67,23 @@ public class LocalLaunchIdentityTests
         await read.Should().ThrowAsync<InvalidOperationException>().WithMessage("Unexpected data after local extension authentication bootstrap.");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadAsync_StalledLauncher_TimesOut(bool stallAfterPayload)
+    {
+        using var server = CreateCertificate();
+        using var client = CreateCertificate();
+        using var bootstrap = CreateBootstrap(server.Export(X509ContentType.Pfx), client.RawData);
+        var prefix = stallAfterPayload ? bootstrap.ToArray() : bootstrap.ToArray()[..20];
+        using var input = new StallingStream(prefix);
+
+        // The outer limit turns a missing guard into a TimeoutException instead of a hung test run.
+        var read = () => LocalLaunchIdentity.ReadAsync(input, TimeSpan.FromMilliseconds(100)).WaitAsync(TimeSpan.FromSeconds(10));
+
+        await read.Should().ThrowAsync<OperationCanceledException>();
+    }
+
     [Fact]
     public async Task ReadAsync_ServerIdentityWithoutPrivateKey_RejectsBootstrap()
     {
@@ -162,5 +179,47 @@ public class LocalLaunchIdentityTests
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256);
         return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+    }
+
+    // Serves the given bytes, then never completes a read and ignores cancellation, like a launcher that stops writing.
+    private sealed class StallingStream(byte[] prefix) : Stream
+    {
+        private readonly TaskCompletionSource<int> never = new();
+        private int position;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (this.position == prefix.Length)
+            {
+                return new(this.never.Task);
+            }
+
+            var count = Math.Min(buffer.Length, prefix.Length - this.position);
+            prefix.AsSpan(this.position, count).CopyTo(buffer.Span);
+            this.position += count;
+            return new(count);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

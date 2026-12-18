@@ -19,9 +19,11 @@ internal sealed class LocalLaunchIdentity(X509Certificate2 server, X509Certifica
         CryptographicOperations.FixedTimeEquals(certificate.RawData, client.RawData);
 
     // The format is documented in docs/sdks/managed.md, "Local launch bootstrap", and written by the Bicep CLI.
-    public static async Task<LocalLaunchIdentity> ReadAsync(Stream input)
+    public static Task<LocalLaunchIdentity> ReadAsync(Stream input) => ReadAsync(input, TimeSpan.FromSeconds(30));
+
+    internal static async Task<LocalLaunchIdentity> ReadAsync(Stream input, TimeSpan timeLimit)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = new CancellationTokenSource(timeLimit);
         var header = new byte[16];
         await input.ReadExactlyAsync(header, timeout.Token).AsTask().WaitAsync(timeout.Token);
         var version = BinaryPrimitives.ReadInt32BigEndian(header);
