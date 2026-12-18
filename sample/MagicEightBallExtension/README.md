@@ -250,6 +250,83 @@ The binary is written to `artifacts/MagicEightBallExtension/linux-x64/` at the r
 
 The types in `types/` are written by hand in the Bicep types v1 format. Keep them in sync with `Models/FortuneModels.cs`: `name` is the required identifier, `question` is the only other input, and the remaining properties are read-only. The resource type is `Fortune@2025-01-01`, one of the API versions that `ApiVersionValidationBehavior` accepts.
 
+## Run a V2 local deployment
+
+Use a Bicep CLI build that supports authenticated V2 local deploy. From the
+sample directory on Windows x64, build and publish a local archive:
+
+```powershell
+dotnet publish -c Release -r win-x64 --self-contained `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -o .\bin\local-v2
+bicep publish-extension .\types\index.json --contract v2 `
+  --bin-win-x64 .\bin\local-v2\MagicEightBallExtension.exe `
+  --target .\bin\local-v2\magiceightball.tgz
+```
+
+In the archive directory, create `bicepconfig.json`:
+
+```json
+{
+  "experimentalFeaturesEnabled": { "localDeploy": true }
+}
+```
+
+Create `main.bicep`:
+
+```bicep
+targetScope = 'local'
+
+extension './magiceightball.tgz'
+
+resource fortunes 'Fortune@2025-01-01' = [for i in range(0, 64): {
+  name: 'local-${i}'
+  question: 'Does V2 local deployment work?'
+}]
+
+output answers array = [for i in range(0, 64): fortunes[i].fortune]
+```
+
+Create `main.bicepparam`:
+
+```bicep
+using './main.bicep'
+```
+
+Run the deployment and check the trace for a `202` create response and
+subsequent `longRunningOperation/get` calls:
+
+```powershell
+$env:BICEP_TRACING_ENABLED = 'true'
+bicep local-deploy .\main.bicepparam --format json
+Remove-Item Env:\BICEP_TRACING_ENABLED
+```
+
+The CLI starts the extension on loopback and authenticates both peers with
+per-launch certificates. No registry or Azure deployment is needed. The
+fortunes are random, so rerun if none require cosmic contemplation. A
+successful polling run exits with code `0` and includes the cosmic
+contemplation fortune in `answers`.
+
+The CLI picks a free loopback port and passes it to the extension. If another
+process takes that port before the extension binds it, startup fails with
+`Failed to start V2 extension`; rerun the deployment. The CLI aborts the TLS
+handshake with any peer that doesn't present the per-launch certificate, so no
+request reaches it, and it doesn't fall back to a V1 binary. An extension built
+with an SDK version that doesn't support authenticated local launch fails the
+same way.
+
+If the extension has only V2 executables, and only for other platforms, builds
+can still use its types, but deploying a resource that uses the extension
+reports `UnsupportedExtensionPlatform`.
+
+Local deploy runs the executable that restore cached; it doesn't repair the
+cache. If the cache entry lacks the V2 executable for the current platform,
+for example because an older Bicep CLI restored it, deploying reports
+`ExtensionBinaryNotCached` with the fix: run `bicep restore --force` on the
+Bicep file for a registry reference, or delete the named cache folder for a
+local archive.
+
 ## Project Structure
 
 ```

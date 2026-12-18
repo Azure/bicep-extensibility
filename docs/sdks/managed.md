@@ -82,14 +82,29 @@ It also maps `GET /ping`. Other methods receive `405 Method Not Allowed`.
 
 ## Listen address
 
-The process that launches the extension chooses where it listens, so extension code contains no port settings. When `EXTENSION_PORT` is set, the SDK binds Kestrel to `EXTENSION_HOST:EXTENSION_PORT` over HTTP, overriding `ASPNETCORE_URLS`, `ASPNETCORE_HTTP_PORTS`, `--urls`, and launch-profile URLs. Don't enable `PreferHostingUrls`: it makes those URLs win, and the extension listener is ignored.
+The process that launches the extension chooses where it listens, so extension code contains no port settings. When `EXTENSION_PORT` is set, the SDK binds Kestrel to `EXTENSION_HOST:EXTENSION_PORT`, overriding `ASPNETCORE_URLS`, `ASPNETCORE_HTTP_PORTS`, `--urls`, and launch-profile URLs. Don't enable `PreferHostingUrls`: it makes those URLs win, and the extension listener is ignored.
 
 | Variable | Value |
 |---|---|
 | `EXTENSION_PORT` | An integer from 1 to 65535. |
 | `EXTENSION_HOST` | Optional IP address, such as `127.0.0.1`, `0.0.0.0`, or `::`. Defaults to `127.0.0.1`. Host names are not accepted. |
 
-The application fails to start when either value is invalid, or when `EXTENSION_HOST` is set without `EXTENSION_PORT`. When neither variable is set, standard ASP.NET Core endpoint configuration applies, so `dotnet run` keeps using the launch profile. Kestrel listeners that the application configures itself are kept alongside the extension listener, and endpoint defaults set with `ConfigureEndpointDefaults`, such as HTTPS, apply only to the application's listeners. The extension listener always serves plain HTTP.
+The application fails to start when either value is invalid, or when `EXTENSION_HOST` is set without `EXTENSION_PORT`. When neither variable is set, standard ASP.NET Core endpoint configuration applies, so `dotnet run` keeps using the launch profile. Kestrel listeners that the application configures itself are kept alongside the extension listener, and endpoint defaults set with `ConfigureEndpointDefaults`, such as HTTPS, apply only to the application's listeners.
+
+The host-set extension listener serves plain HTTP unless the launcher enables authenticated local mode with `BICEP_EXTENSION_LOCAL=true`. In local mode the listener requires an explicit port, a loopback address, and a per-launch identity bootstrap from the launcher's redirected standard input. It serves HTTPS and requires the launcher certificate, including for `/ping`. Do not set local mode in a server-side deployment or a manual launch profile.
+
+### Local launch bootstrap
+
+The launcher writes the bootstrap to the extension's standard input and then closes it. The extension rejects anything else and fails to start; it waits at most 30 seconds.
+
+| Part | Content |
+|---|---|
+| Header | Four big-endian 32-bit integers: format version (`1`), server identity length (1 to 16384), client certificate length (1 to 16384), and key name length (0 to 256). |
+| Server identity | On Windows, the DER server certificate; its private key stays in a named CNG key owned by the launcher. Elsewhere, a PKCS#12 file containing the server certificate and private key, with no password. |
+| Client certificate | The DER certificate the launcher presents. The extension accepts only these exact bytes. |
+| Key name | On Windows, the UTF-8 name of the server's CNG key. Empty elsewhere. |
+
+The launcher pins the server certificate the same way. Both certificates are created for one launch. On Windows, the launcher deletes both named keys when the extension stops. If the launcher itself is terminated abruptly, the keys remain in the user's key store; they cannot be exported and their certificates expire after a day.
 
 ## Scalar API explorer
 
