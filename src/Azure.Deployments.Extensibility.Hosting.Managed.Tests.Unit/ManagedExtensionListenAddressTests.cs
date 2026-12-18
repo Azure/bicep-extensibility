@@ -168,7 +168,7 @@ public class ManagedExtensionListenAddressTests
     public async Task Start_WithLocalLaunchBootstrap_RequiresMatchingClientCertificate()
     {
         var port = GetFreePort();
-        using var serverCertificate = CreateSelfSignedCertificate(X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+        using var serverCertificate = CreateSelfSignedCertificate(X509KeyStorageFlags.Exportable);
         using var clientCertificate = CreateSelfSignedCertificate();
         using var otherCertificate = CreateSelfSignedCertificate();
         using var bootstrap = CreateLocalBootstrap(serverCertificate, clientCertificate);
