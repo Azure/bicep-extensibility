@@ -18,7 +18,7 @@ internal sealed class LocalLaunchIdentity(X509Certificate2 server, X509Certifica
     public bool MatchesClient(X509Certificate2 certificate) =>
         CryptographicOperations.FixedTimeEquals(certificate.RawData, client.RawData);
 
-    // The format is documented in docs/sdks/managed.md, "Local launch bootstrap", and written by the Bicep CLI.
+    // The format is documented in docs/contract/contract.md, "Local Launch Authentication", and written by the Bicep CLI.
     public static Task<LocalLaunchIdentity> ReadAsync(Stream input) => ReadAsync(input, TimeSpan.FromSeconds(30));
 
     internal static async Task<LocalLaunchIdentity> ReadAsync(Stream input, TimeSpan timeLimit)

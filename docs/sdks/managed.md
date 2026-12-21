@@ -91,20 +91,7 @@ The process that launches the extension chooses where it listens, so extension c
 
 The application fails to start when either value is invalid, or when `EXTENSION_HOST` is set without `EXTENSION_PORT`. When neither variable is set, standard ASP.NET Core endpoint configuration applies, so `dotnet run` keeps using the launch profile. Kestrel listeners that the application configures itself are kept alongside the extension listener, and endpoint defaults set with `ConfigureEndpointDefaults`, such as HTTPS, apply only to the application's listeners.
 
-The host-set extension listener serves plain HTTP unless the launcher enables authenticated local mode with `BICEP_EXTENSION_LOCAL=true`. In local mode the listener requires an explicit port, a loopback address, and a per-launch identity bootstrap from the launcher's redirected standard input. It serves HTTPS and requires the launcher certificate, including for `/ping`. Do not set local mode in a server-side deployment or a manual launch profile.
-
-### Local launch bootstrap
-
-The launcher writes the bootstrap to the extension's standard input and then closes it. The extension rejects anything else and fails to start; it waits at most 30 seconds.
-
-| Part | Content |
-|---|---|
-| Header | Four big-endian 32-bit integers: format version (`1`), server identity length (1 to 16384), client certificate length (1 to 16384), and key name length (0 to 256). |
-| Server identity | On Windows, the DER server certificate; its private key stays in a named CNG key owned by the launcher. Elsewhere, a PKCS#12 file containing the server certificate and private key, with no password. |
-| Client certificate | The DER certificate the launcher presents. The extension accepts only these exact bytes. |
-| Key name | On Windows, the UTF-8 name of the server's CNG key. Empty elsewhere. |
-
-The launcher pins the server certificate the same way. Both certificates are created for one launch. On Windows, the launcher deletes both named keys when the extension stops. If the launcher itself is terminated abruptly, the keys remain in the user's key store; they cannot be exported and their certificates expire after a day.
+The host-set extension listener serves plain HTTP unless the launcher enables authenticated local mode with `BICEP_EXTENSION_LOCAL=true`. In local mode the SDK reads the launcher's bootstrap from standard input and enforces [local launch authentication](../contract/contract.md#local-launch-authentication): the listener requires an explicit port and a loopback address, serves HTTPS, and requires the launcher certificate, including for `/ping`. Listeners that the application configures itself return `403 Forbidden` in local mode. Do not set local mode in a server-side deployment or a manual launch profile; without a bootstrap, the extension fails to start within 30 seconds.
 
 ## Scalar API explorer
 

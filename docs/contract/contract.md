@@ -407,5 +407,21 @@ The host that launches the extension sets its listen address through environment
 |---|---|---|
 | `EXTENSION_PORT` | Yes | TCP port to listen on, from 1 to 65535. |
 | `EXTENSION_HOST` | No | IP address to bind. Defaults to `127.0.0.1`, which keeps local extensions off the network. |
+| `BICEP_EXTENSION_LOCAL` | No | Set to `true` by a local launcher, such as `bicep local-deploy`, to require [local launch authentication](#local-launch-authentication). |
 
-Extensions serve HTTP on that address and fail to start when a value is invalid. The managed runtime sets `EXTENSION_HOST=0.0.0.0` so that ingress and probes can reach the container; a local host sets only `EXTENSION_PORT` and relies on the loopback default.
+Extensions fail to start when a value is invalid. Without `BICEP_EXTENSION_LOCAL`, they serve plain HTTP on that address: the managed runtime sets `EXTENSION_HOST=0.0.0.0` so that ingress and probes can reach the container, and the platform authenticates callers before requests reach the extension. A local launcher sets `EXTENSION_PORT` and `BICEP_EXTENSION_LOCAL=true` and relies on the loopback default.
+
+### Local Launch Authentication
+
+With `BICEP_EXTENSION_LOCAL=true`, there is no platform in front of the extension, so the launcher and the extension authenticate each other with mutual TLS. The extension requires an explicit `EXTENSION_PORT` and a loopback address, serves HTTPS, and accepts only the launcher's client certificate, including for `/ping`: a connection without it fails the TLS handshake. Requests on any other listener the extension serves get `403 Forbidden`.
+
+The launcher writes a one-time bootstrap to the extension's standard input and then closes it. The extension rejects anything else and fails to start; it waits at most 30 seconds.
+
+| Part | Content |
+|---|---|
+| Header | Four big-endian 32-bit integers: format version (`1`), server identity length (1 to 16384), client certificate length (1 to 16384), and key name length (0 to 256). |
+| Server identity | On Windows, the DER server certificate; its private key stays in a named CNG key owned by the launcher. Elsewhere, a PKCS#12 file containing the server certificate and private key, with no password. |
+| Client certificate | The DER certificate the launcher presents. The extension accepts only these exact bytes. |
+| Key name | On Windows, the UTF-8 name of the server's CNG key. Empty elsewhere. |
+
+The launcher accepts only the server certificate it sent. Both certificates are created for one launch. On Windows, the launcher deletes both named keys when the extension stops. If the launcher itself is terminated abruptly, the keys remain in the user's key store; they cannot be exported and their certificates expire after a day.
