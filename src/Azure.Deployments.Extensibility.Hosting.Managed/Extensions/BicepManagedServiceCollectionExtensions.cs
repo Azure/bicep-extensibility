@@ -8,6 +8,7 @@ using Azure.Deployments.Extensibility.Hosting.Managed.Resolution;
 using Azure.Deployments.Extensibility.Hosting.Managed.Metadata;
 using Azure.Deployments.Extensibility.Hosting.Managed.Server;
 using Azure.Deployments.Extensibility.Hosting.Managed.Validation;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -59,6 +60,13 @@ public static class BicepManagedServiceCollectionExtensions
         services.AddSingleton<IBicepExtensionResolver>(
             new ExactVersionExtensionResolver(descriptor.Version, registration));
         services.AddSingleton<IHostedService, ManagedExtensionStartupValidator>();
+        services.AddSingleton(_ =>
+        {
+            // Kestrel options are configured synchronously at startup; the read is bounded by the bootstrap timeout.
+            using var standardInput = Console.OpenStandardInput();
+            return LocalLaunchIdentity.ReadAsync(standardInput).GetAwaiter().GetResult();
+        });
+        services.Insert(0, ServiceDescriptor.Singleton<IStartupFilter, LocalLaunchStartupFilter>());
         // First in line so app and Kestrel endpoint defaults (such as HTTPS) don't reach the host-set listener.
         services.Insert(0, ServiceDescriptor.Singleton<IConfigureOptions<KestrelServerOptions>, ExtensionListenAddressSetup>());
 
