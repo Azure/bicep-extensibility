@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="buildSupport\TypeGeneration.Release.targets" />
+  <PropertyGroup>
+    <TargetFrameworks>net10.0</TargetFrameworks>
+    <AssemblyName>$(_TypeGenerationTaskAssembly)</AssemblyName>
+    <RootNamespace>Bicep.TypeGeneration.MSBuild</RootNamespace>
+    <PackageId>$(_TypeGenerationPackageId)</PackageId>
+    <EnableNuget>true</EnableNuget>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <Description>Compiler contribution generation and verified build artifacts for Bicep extensions.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- The task closure must not become application references under lib/. -->
+    <NoWarn>$(NoWarn);NU5100</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Azure.Deployments.Extensibility.TypeGeneration.Sdk\Azure.Deployments.Extensibility.TypeGeneration.Sdk.csproj" />
+    <ProjectReference Include="..\Azure.Deployments.Extensibility.TypeGeneration.Generator\Azure.Deployments.Extensibility.TypeGeneration.Generator.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <Reference Include="Microsoft.Build.Framework" HintPath="$(MSBuildBinPath)\Microsoft.Build.Framework.dll" Private="false" />
+    <Reference Include="Microsoft.Build.Utilities.Core" HintPath="$(MSBuildBinPath)\Microsoft.Build.Utilities.Core.dll" Private="false" />
+    <Reference Include="Microsoft.Build" HintPath="$(MSBuildBinPath)\Microsoft.Build.dll" Private="false" />
+    <InternalsVisibleTo Include="Azure.Deployments.Extensibility.TypeGeneration.Tests" />
+    <InternalsVisibleTo Include="BuildLogInspector" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="" />
+    <None Include="Package\build\*" Pack="true" PackagePath="build" />
+    <None Include="Package\buildMultiTargeting\*" Pack="true" PackagePath="buildMultiTargeting" />
+    <None Include="Package\integration\*" Pack="true" PackagePath="integration" />
+  </ItemGroup>
+  <Target Name="CollectTypeGenerationPackageFiles" BeforeTargets="_GetPackageFiles" DependsOnTargets="GetBuildVersion">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="GetTypeGenerationPackageClosure"
+             Properties="Configuration=$(Configuration);TargetFramework=net10.0;PackageVersion=$(PackageVersion)">
+      <Output TaskParameter="TargetOutputs" ItemName="_TypeGenerationTaskFiles" />
+    </MSBuild>
+    <MSBuild Projects="..\Azure.Deployments.Extensibility.TypeGeneration.Generator\Azure.Deployments.Extensibility.TypeGeneration.Generator.csproj"
+             Targets="GetTypeGenerationPackageClosure" Properties="Configuration=$(Configuration);TargetFramework=netstandard2.0;PackageVersion=$(PackageVersion)">
+      <Output TaskParameter="TargetOutputs" ItemName="_TypeGenerationAnalyzerFiles" />
+    </MSBuild>
+    <PropertyGroup>
+      <IncludeSymbols>false</IncludeSymbols>
+      <_TypeGenerationReleaseProps>&lt;Project&gt;&lt;PropertyGroup&gt;&lt;_BicepTypeGenerationProducerVersion&gt;$(PackageVersion)&lt;/_BicepTypeGenerationProducerVersion&gt;&lt;_BicepTypeGenerationProtocolVersion&gt;1&lt;/_BicepTypeGenerationProtocolVersion&gt;&lt;_BicepTypeGenerationGeneratorAssemblyName&gt;$(_TypeGenerationGeneratorAssembly)&lt;/_BicepTypeGenerationGeneratorAssemblyName&gt;&lt;_BicepTypeGenerationGeneratorTypeName&gt;$(_TypeGenerationGeneratorType)&lt;/_BicepTypeGenerationGeneratorTypeName&gt;&lt;_BicepTypeGenerationTaskAssemblyName&gt;$(_TypeGenerationTaskAssembly)&lt;/_BicepTypeGenerationTaskAssemblyName&gt;&lt;/PropertyGroup&gt;&lt;/Project&gt;</_TypeGenerationReleaseProps>
+      <_TypeGenerationReleasePropsPath>$(BaseIntermediateOutputPath)TypeGenerationPackage\Bicep.TypeGeneration.Release.props</_TypeGenerationReleasePropsPath>
+    </PropertyGroup>
+    <MakeDir Directories="$(BaseIntermediateOutputPath)TypeGenerationPackage" />
+    <WriteLinesToFile File="$(_TypeGenerationReleasePropsPath)" Lines="$(_TypeGenerationReleaseProps)" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
+    <ItemGroup>
+      <None Include="@(_TypeGenerationTaskFiles)" Pack="true" PackagePath="tasks\core" />
+      <None Include="@(_TypeGenerationAnalyzerFiles)" Pack="true" PackagePath="analyzers\dotnet\cs" />
+      <None Include="$(_TypeGenerationReleasePropsPath)" Pack="true" PackagePath="integration" />
+      <FileWrites Include="$(_TypeGenerationReleasePropsPath)" />
+    </ItemGroup>
+  </Target>
+</Project>

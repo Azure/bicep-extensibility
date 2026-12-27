@@ -1,0 +1,258 @@
+{
+  "header": {
+    "protocolVersion": 1,
+    "producerVersion": "1.0.0",
+    "project": {
+      "projectPath": "/repo/Storage.Models/Storage.Models.csproj",
+      "assemblyName": "Storage.Models",
+      "assemblyIdentity": "Storage.Models, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null",
+      "targetFramework": "net10.0",
+      "configuration": "Release",
+      "platform": "AnyCPU",
+      "runtimeIdentifier": null,
+      "buildVariantKey": "sha256:2a06157406b26ce7aca4c906d107b198b0b0b7c0165131e1c3fb1769457c030b"
+    }
+  },
+  "resources": [
+    {
+      "name": "Repository",
+      "apiVersions": [
+        "v1",
+        "v2"
+      ],
+      "readableScopes": 31,
+      "writableScopes": 31,
+      "bodyTypeId": 1,
+      "resourceFunctions": [],
+      "sourceLocationId": 1
+    }
+  ],
+  "configurationCandidates": [
+    {
+      "declaringTypeName": "Contoso.Storage.RepositoryConfiguration",
+      "sourceLocationId": 6,
+      "schemaTypeId": 5,
+      "diagnostics": []
+    }
+  ],
+  "typeNodes": [
+    {
+      "id": 1,
+      "kind": "object",
+      "sourceLocationId": 2,
+      "name": "Repository",
+      "properties": [
+        {
+          "name": "name",
+          "typeId": 2,
+          "flags": 17,
+          "description": "Repository name",
+          "versioning": {
+            "availability": {
+              "addedAt": null,
+              "removedAt": null
+            },
+            "nameChangedFrom": null,
+            "typeChangedFrom": null,
+            "requiredChangedFrom": null
+          },
+          "sourceLocationId": 3
+        },
+        {
+          "name": "parent",
+          "typeId": 3,
+          "flags": 0,
+          "description": null,
+          "versioning": {
+            "availability": {
+              "addedAt": null,
+              "removedAt": null
+            },
+            "nameChangedFrom": null,
+            "typeChangedFrom": null,
+            "requiredChangedFrom": null
+          },
+          "sourceLocationId": 4
+        },
+        {
+          "name": "label",
+          "typeId": 2,
+          "flags": 0,
+          "description": null,
+          "versioning": {
+            "availability": {
+              "addedAt": null,
+              "removedAt": null
+            },
+            "nameChangedFrom": null,
+            "typeChangedFrom": null,
+            "requiredChangedFrom": null
+          },
+          "sourceLocationId": 5
+        }
+      ],
+      "additionalPropertiesTypeId": null,
+      "sensitive": false
+    },
+    {
+      "id": 2,
+      "kind": "string",
+      "sourceLocationId": null,
+      "sensitive": false,
+      "minLength": null,
+      "maxLength": null,
+      "pattern": null
+    },
+    {
+      "id": 3,
+      "kind": "union",
+      "sourceLocationId": null,
+      "elements": [
+        {
+          "typeId": 1,
+          "availability": {
+            "addedAt": null,
+            "removedAt": null
+          },
+          "sourceLocationId": null
+        },
+        {
+          "typeId": 4,
+          "availability": {
+            "addedAt": null,
+            "removedAt": null
+          },
+          "sourceLocationId": null
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "kind": "null",
+      "sourceLocationId": null
+    },
+    {
+      "id": 5,
+      "kind": "object",
+      "sourceLocationId": 7,
+      "name": "RepositoryConfiguration",
+      "properties": [
+        {
+          "name": "region",
+          "typeId": 2,
+          "flags": 0,
+          "description": null,
+          "versioning": {
+            "availability": {
+              "addedAt": null,
+              "removedAt": null
+            },
+            "nameChangedFrom": null,
+            "typeChangedFrom": null,
+            "requiredChangedFrom": null
+          },
+          "sourceLocationId": 8
+        }
+      ],
+      "additionalPropertiesTypeId": null,
+      "sensitive": false
+    }
+  ],
+  "sourceFiles": [
+    {
+      "id": 1,
+      "path": "/repo/Storage.Models/Repository.cs",
+      "checksum": null
+    }
+  ],
+  "sourceLocations": [
+    {
+      "id": 1,
+      "fileId": 1,
+      "start": 46,
+      "length": 62,
+      "startLine": 4,
+      "startColumn": 2,
+      "endLine": 4,
+      "endColumn": 64,
+      "mappedLocation": null
+    },
+    {
+      "id": 2,
+      "fileId": 1,
+      "start": 123,
+      "length": 10,
+      "startLine": 5,
+      "startColumn": 14,
+      "endLine": 5,
+      "endColumn": 24,
+      "mappedLocation": null
+    },
+    {
+      "id": 3,
+      "fileId": 1,
+      "start": 263,
+      "length": 4,
+      "startLine": 8,
+      "startColumn": 19,
+      "endLine": 8,
+      "endColumn": 23,
+      "mappedLocation": null
+    },
+    {
+      "id": 4,
+      "fileId": 1,
+      "start": 311,
+      "length": 6,
+      "startLine": 9,
+      "startColumn": 24,
+      "endLine": 9,
+      "endColumn": 30,
+      "mappedLocation": null
+    },
+    {
+      "id": 5,
+      "fileId": 1,
+      "start": 350,
+      "length": 5,
+      "startLine": 10,
+      "startColumn": 19,
+      "endLine": 10,
+      "endColumn": 24,
+      "mappedLocation": null
+    },
+    {
+      "id": 6,
+      "fileId": 1,
+      "start": 380,
+      "length": 18,
+      "startLine": 13,
+      "startColumn": 2,
+      "endLine": 13,
+      "endColumn": 20,
+      "mappedLocation": null
+    },
+    {
+      "id": 7,
+      "fileId": 1,
+      "start": 413,
+      "length": 23,
+      "startLine": 14,
+      "startColumn": 14,
+      "endLine": 14,
+      "endColumn": 37,
+      "mappedLocation": null
+    },
+    {
+      "id": 8,
+      "fileId": 1,
+      "start": 457,
+      "length": 6,
+      "startLine": 16,
+      "startColumn": 19,
+      "endLine": 16,
+      "endColumn": 25,
+      "mappedLocation": null
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+<Project>
+  <Import Project="..\integration\Bicep.TypeGeneration.Tasks.targets" />
+  <PropertyGroup>
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+  </PropertyGroup>
+  <Target Name="ValidateBicepTypeGenerationOuterHost" DependsOnTargets="ValidateBicepTypeGenerationHost">
+    <Error Code="TG3101" Condition="'$(IsCrossTargetingBuild)' != 'true' Or '$(TargetFramework)' != ''"
+           Text="Expected the normal SDK outer multi-target build." />
+  </Target>
+  <Target Name="ValidateBicepTypeGenerationOuterBuildPlans" BeforeTargets="DispatchToInnerBuilds"
+          DependsOnTargets="ValidateBicepTypeGenerationOuterHost;_ComputeTargetFrameworkItems" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Code="TG3101" Condition="'$(InnerTargets)' != 'Build'" Text="Type Generation requires the normal inner Build dispatch." />
+    <MSBuild Projects="@(_InnerBuildProjects)" Targets="GetBicepTypeGenerationOutputPlan" BuildInParallel="false"
+             RebaseOutputs="false" SkipNonexistentTargets="false" SkipNonexistentProjects="false" ContinueOnError="false">
+      <Output TaskParameter="TargetOutputs" ItemName="_BicepTypeGenerationInnerOutputPlans" />
+    </MSBuild>
+    <BicepTypeGenerationValidateOuterBuildPlans DispatchProjects="@(_InnerBuildProjects)" Plans="@(_BicepTypeGenerationInnerOutputPlans)" ProjectPath="$(MSBuildProjectFullPath)" />
+  </Target>
+  <Target Name="ValidateBicepTypeGenerationOuterCleanPlans" BeforeTargets="Clean"
+          DependsOnTargets="ValidateBicepTypeGenerationOuterHost;_ComputeTargetFrameworkItems" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="@(_InnerBuildProjects)" Targets="GetBicepTypeGenerationOutputPlan" BuildInParallel="false"
+             RebaseOutputs="false" SkipNonexistentTargets="false" SkipNonexistentProjects="false" ContinueOnError="false">
+      <Output TaskParameter="TargetOutputs" ItemName="_BicepTypeGenerationCleanOutputPlans" />
+    </MSBuild>
+    <BicepTypeGenerationValidateOuterBuildPlans DispatchProjects="@(_InnerBuildProjects)" Plans="@(_BicepTypeGenerationCleanOutputPlans)" ProjectPath="$(MSBuildProjectFullPath)" />
+  </Target>
+  <Target Name="GetBicepTypeGenerationOutputPlan">
+    <Error Code="TG3101" Text="Select an inner framework; an outer build has no single contribution output plan." />
+  </Target>
+  <Target Name="GetBicepTypeGenerationLocalContributionArtifact">
+    <Error Code="TG3101" Text="Select an inner framework; an outer build has no local contribution descriptor." />
+  </Target>
+  <Target Name="GetBicepTypeGenerationContributionArtifacts">
+    <Error Code="TG3101" Text="Select an inner framework; an outer build has no contribution descriptor or recursive collection context." />
+  </Target>
+</Project>

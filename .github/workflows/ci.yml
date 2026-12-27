@@ -31,19 +31,26 @@ jobs:
           global-json-file: global.json
 
       - name: Build
-        run: dotnet build Azure.Deployments.Extensibility.sln --configuration release
+        run: dotnet build Azure.Deployments.Extensibility.sln --configuration Release
 
       - name: Run unit test
-        run: dotnet test Azure.Deployments.Extensibility.sln --filter "Category=Unit" --configuration Release --collect:"XPlat Code Coverage"
+        run: dotnet test Azure.Deployments.Extensibility.sln --filter "Category=Unit&FullyQualifiedName!~Azure.Deployments.Extensibility.TypeGeneration.Tests" --configuration Release --no-build --collect:"XPlat Code Coverage" --logger trx --results-directory TestResults
 
       - name: Start minikube
         uses: medyagh/setup-minikube@e9e035a86bbc3caea26a450bd4dbf9d0c453682e
 
       - name: Run integration test
-        run: dotnet test Azure.Deployments.Extensibility.sln --filter "Category=Integration" --configuration Release --collect:"XPlat Code Coverage"
+        run: dotnet test Azure.Deployments.Extensibility.sln --filter "Category=Integration&FullyQualifiedName!~Azure.Deployments.Extensibility.TypeGeneration.Tests" --configuration Release --no-build --collect:"XPlat Code Coverage" --logger trx --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-test-results
+          path: TestResults
 
       - name: Pack
-        run: dotnet pack Azure.Deployments.Extensibility.sln --configuration release
+        run: dotnet pack Azure.Deployments.Extensibility.sln --configuration Release
 
       - name: Upload NuGet packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -57,3 +64,46 @@ jobs:
         with:
           # TODO: remove after the repo goes public
           token: ${{ secrets.CODECOV_TOKEN }}
+          directory: TestResults
+          flags: linux
+          fail_ci_if_error: true
+
+  typegeneration:
+    name: TypeGeneration (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      CI: true
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET Core
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build Azure.Deployments.Extensibility.sln --configuration Release
+
+      - name: Run TypeGeneration tests
+        run: dotnet test src\Azure.Deployments.Extensibility.TypeGeneration.Tests\Azure.Deployments.Extensibility.TypeGeneration.Tests.csproj --configuration Release --no-build --collect:"XPlat Code Coverage" --logger trx --results-directory TestResults --blame-hang-timeout 15m
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: typegeneration-test-results
+          path: TestResults
+
+      - name: Upload Code Coverage
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          directory: TestResults
+          flags: typegeneration-windows
+          fail_ci_if_error: true

@@ -1,0 +1,33 @@
+<Project>
+  <PropertyGroup>
+    <_TypeGenerationGeneratorAssembly>Bicep.TypeGeneration.Generator</_TypeGenerationGeneratorAssembly>
+    <_TypeGenerationGeneratorType>Bicep.TypeGeneration.Generator.ContributionGenerator</_TypeGenerationGeneratorType>
+    <_TypeGenerationTaskAssembly>Bicep.TypeGeneration.MSBuild</_TypeGenerationTaskAssembly>
+    <_TypeGenerationPackageId>Bicep.TypeGeneration.Build</_TypeGenerationPackageId>
+  </PropertyGroup>
+
+  <Target Name="GenerateTypeGenerationReleaseInformation"
+          BeforeTargets="CoreCompile"
+          DependsOnTargets="GetBuildVersion">
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(PackageVersion)', '^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$'))"
+           Text="Type Generation requires a normalized three-component NuGet PackageVersion, optionally with a prerelease suffix." />
+    <PropertyGroup>
+      <_TypeGenerationReleaseSource>namespace Bicep.TypeGeneration { internal static class ReleaseInformation { internal const string Version = "$(PackageVersion)"%3B internal const string GeneratorAssembly = "$(_TypeGenerationGeneratorAssembly)"%3B internal const string GeneratorType = "$(_TypeGenerationGeneratorType)"%3B internal const string TaskAssembly = "$(_TypeGenerationTaskAssembly)"%3B internal const string PackageId = "$(_TypeGenerationPackageId)"%3B } }</_TypeGenerationReleaseSource>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)TypeGeneration.Release.g.cs"
+                      Lines="$(_TypeGenerationReleaseSource)" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)TypeGeneration.Release.g.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)TypeGeneration.Release.g.cs" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="GetTypeGenerationPackageClosure" DependsOnTargets="Build" Returns="@(_TypeGenerationPackageClosure)">
+    <ItemGroup>
+      <_TypeGenerationPackageClosure Include="$(TargetPath)" />
+      <_TypeGenerationPackageClosure Include="@(ReferenceCopyLocalPaths)"
+          Condition="'%(Extension)' == '.dll' And !$([System.String]::Copy('%(Filename)').StartsWith('Microsoft.CodeAnalysis')) And !$([System.String]::Copy('%(Filename)').StartsWith('Microsoft.Build'))" />
+      <_TypeGenerationPackageClosure Include="$(TargetDir)$(AssemblyName).deps.json" Condition="Exists('$(TargetDir)$(AssemblyName).deps.json')" />
+    </ItemGroup>
+  </Target>
+</Project>
